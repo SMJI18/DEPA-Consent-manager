@@ -1,0 +1,19 @@
+# Local environment and credentials. Publish example files only.
+.env
+.env.*
+!.env.example
+
+# Installed dependencies and generated output.
+/frontend/node_modules/
+/frontend/dist/
+/frontend/coverage/
+/Backend/bin/
+
+# Local runtime artifacts.
+*.log
+/Backend/logs/
+.DS_Store
+
+# Academic report and machine-specific editor setting.
+/Mini project/
+/.vscode/settings.json
