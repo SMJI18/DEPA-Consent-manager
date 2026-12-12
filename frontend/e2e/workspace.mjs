@@ -32,8 +32,16 @@ async function open(width=1280,height=900) {
 }
 
 async function checkWidth(page) {
-  const { width, scrollWidth } = await page.evaluate(() => ({ width:innerWidth, scrollWidth:document.documentElement.scrollWidth }));
-  assert.ok(scrollWidth <= width, `Horizontal page overflow at ${new URL(page.url()).pathname} (${scrollWidth}px > ${width}px)`);
+  const { width, scrollWidth, elements } = await page.evaluate(() => {
+    const width = innerWidth;
+    const scrollWidth = document.documentElement.scrollWidth;
+    const elements = scrollWidth <= width ? [] : [...document.querySelectorAll("body *")]
+      .filter((element) => element.getBoundingClientRect().right > width + 1)
+      .slice(0, 8)
+      .map((element) => `${element.tagName.toLowerCase()}.${[...element.classList].join(".")}`);
+    return { width, scrollWidth, elements };
+  });
+  assert.ok(scrollWidth <= width, `Horizontal page overflow at ${new URL(page.url()).pathname} (${scrollWidth}px > ${width}px): ${elements.join(", ")}`);
 }
 
 async function capture(page, name) {

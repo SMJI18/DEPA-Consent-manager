@@ -211,6 +211,11 @@ tr[id^="grant-"]:target { outline: 2px solid var(--green); outline-offset: -2px;
   .topline .account strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 21vw; }
   .inbox-list li { flex-wrap: wrap; }
 }
+@media (max-width: 420px) {
+  .topline { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; }
+  .topline > span { grid-column: 1 / -1; overflow-wrap: anywhere; }
+  .topline .inbox-link { justify-self: start; margin-inline-start: 0; }
+}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; }
 }

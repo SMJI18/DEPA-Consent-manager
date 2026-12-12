@@ -4,9 +4,9 @@
 
 **CONDITIONALLY READY**
 
-The native API, restricted PostgreSQL role, provider workflow, migration replay, and backup restore passed. A fresh Chrome run completed the tested account, institution, and consent actions through grant revocation, then failed its viewport overflow assertion. The layout fix passed frontend lint, unit tests, and build. Automatic approval review rejected the post-fix Chrome and benchmark rerun because the execution account reached its usage limit. The command did not run. Confirm the responsive regression before deployment.
+The native API, restricted PostgreSQL role, provider workflow, migration replay, and backup restore passed. The first GitHub Actions run reproduced horizontal overflow on the admin page at 360 pixels. A follow-up fix reflows the header at narrow widths. The full Chrome and provider smoke workflow passed against a fresh local database after that change, including the seven-width sweep across roles. The release performance rerun and deployment checks listed below remain outstanding.
 
-The 14 workflow rows below contain 9 PASS, 1 FAIL, and 4 BLOCKED results. The automated case count is 38 named Go tests and subtests and 2 Node unit tests, all passing with zero failures or skips in those suites. The expanded browser run had a failing assertion. The attempted recovery retry in Chrome also missed the database recovery window. Separate live API validation proved the same session recovered after readiness returned. The workflow counts below are distinct from individual test counts.
+The 14 workflow rows below contain 11 PASS and 3 BLOCKED results. The automated case count is 38 named Go tests and subtests and 2 Node unit tests, all passing with zero failures or skips in those suites. The attempted recovery retry in Chrome missed the database recovery window. Separate live API validation proved the same session recovered after readiness returned. The workflow counts below are distinct from individual test counts.
 
 ## Workflow validation matrix
 
@@ -21,8 +21,8 @@ The 14 workflow rows below contain 9 PASS, 1 FAIL, and 4 BLOCKED results. The au
 | Audit and restricted runtime, operator | Keep authorization atomic and deny attempts to alter the chain through the runtime role | PostgreSQL race tests covered rollback, concurrent writes, anchored tampering, and restricted commands. Chrome exercised audit verification, filtering, pagination, and CSV export. | PASS |
 | PostgreSQL outage and restore, operator | Keep liveness distinct from readiness, preserve valid sessions, and restore verifiable data | A live API returned readiness and session validation 503 during the outage, then accepted the same session once ready. A separate Chrome attempt reached Retry and retained the token but retried before recovery. The restored database matched five entity counts and all 49 anchored audit records. | PASS |
 | Production startup and static deployment, operator | Enforce runtime role, origin restrictions, private configuration, and bounded shutdown | Native matrix passed startup guards, HTTPS CORS, both health probes, and SIGTERM. Both Compose profiles passed configuration validation. | PASS |
-| Expanded responsive browser sweep | Fit all four authenticated role views at all listed widths | The seven-width sweep failed on horizontal page overflow. CSS containment and wrapping were changed. Browser confirmation after the change is pending. | FAIL |
-| Post-fix browser regression | Rerun the expanded workflow and viewport check on a new database | Automatic approval review hit the usage limit before execution. | BLOCKED |
+| Expanded responsive browser sweep | Fit all four authenticated role views at all listed widths | The admin header initially overflowed at 360 pixels. After the fix, local Chrome passed all seven widths. | PASS |
+| Post-fix browser regression | Rerun the expanded workflow and viewport check on a new database | The full Chrome and provider smoke workflow passed on a freshly initialized disposable database. | PASS |
 | Release performance regression | Remeasure HTTP and audit inserts after the fixes | The planned run was blocked by the same approval review. The earlier measurements remain available as a comparison baseline. | BLOCKED |
 | Docker runtime, CI, and deployment dependencies | Build and run containers, validate remote CI and deployed integrations | Docker daemon absent. GitHub Actions was reviewed locally. Live SMTP, TLS, hosted PostgreSQL, DNS, and webhooks require configured deployment infrastructure. | BLOCKED |
 | Exhaustive UI and retained legacy matrix | Exercise every visible control and retained administrative operation | Main role workflows ran. Full per-control, accessibility and every legacy operation sweep remain outstanding under the time and execution limits. | BLOCKED |
@@ -38,13 +38,13 @@ The 14 workflow rows below contain 9 PASS, 1 FAIL, and 4 BLOCKED results. The au
 | RC-05 | Medium | A slow preview could appear after changes, and submission could recompute dates. The browser now discards stale results and sends the exact previewed request. | Real delayed-response test passed. |
 | RC-06 | Medium | A visible request timeline stayed stale after a successful decision. Decision and revocation actions now refresh it. A separate client-secret confirmation label makes the two actions distinct. | Browser validated rejection timeline, approval, and client rotation before the layout assertion. |
 | RC-07 | Medium | Compose could probe PostgreSQL before TCP readiness or retain an old API address through container recreation. The probe now uses TCP and the proxy resolves the API name through Docker DNS. Startup now rejects unknown explicit environment values. | Compose configuration passed. Native production startup guards passed for the tested values. Container restart and the new environment typo guard need direct confirmation. |
-| RC-08 | Medium | The expanded role sweep found horizontal overflow. Grid tracks can now shrink and mobile action buttons can wrap. | Frontend lint, units, and build passed. Chrome post-fix result is blocked. |
+| RC-08 | Medium | The admin header overflowed at 360 pixels. The narrow header now puts its title and navigation controls on separate rows. | Frontend lint, units, build, and full local Chrome smoke passed. |
 
 ## Security and browser evidence
 
 The Go and npm scanners reported zero known vulnerabilities in the tested dependency sets. The repository scan covered publishable paths and local history. Its matches were example placeholders or variable substitutions. No private values were printed. Database permission coverage used the actual PostgreSQL runtime login. The production guard matrix verified owner rejection and exact HTTPS origin matching. No production systems were used.
 
-Chrome used separate recipient, institution A, institution B, system administrator and unauthenticated contexts. The width sweep targeted 1920, 1440, 1280, 1024, 768, 390 and 360 pixels and stopped at the first overflow failure. The refreshed [sign-in](docs/screenshots/login.png), [mobile review](docs/screenshots/request-review-mobile.png), and [privacy dashboard](docs/screenshots/privacy-mobile.png) captures show the tested workflows before the final layout patch. They are not evidence of the post-fix viewport sweep.
+Chrome used separate recipient, institution A, institution B, system administrator and unauthenticated contexts. The post-fix suite passed at 1920, 1440, 1280, 1024, 768, 390 and 360 pixels. The [sign-in](docs/screenshots/login.png), [mobile review](docs/screenshots/request-review-mobile.png), and [privacy dashboard](docs/screenshots/privacy-mobile.png) captures are from the initial release-candidate run.
 
 ## Reproduction
 
