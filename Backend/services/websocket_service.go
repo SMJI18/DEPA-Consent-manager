@@ -39,9 +39,9 @@ type WebSocketMessage struct {
 }
 
 var (
-	wsHub     *WebSocketHub
-	wsOnce    sync.Once
-	upgrader  = websocket.Upgrader{
+	wsHub    *WebSocketHub
+	wsOnce   sync.Once
+	upgrader = websocket.Upgrader{
 		CheckOrigin: func(r *http.Request) bool {
 			// Allow connections from any origin in development
 			// In production, you should validate the origin
@@ -61,7 +61,7 @@ func GetWebSocketHub() *WebSocketHub {
 			unregister:  make(chan *WebSocketConnection),
 			broadcast:   make(chan []byte, 256),
 		}
-		
+
 		go wsHub.run()
 		wsHub.subscribeToEvents()
 	})
@@ -77,7 +77,7 @@ func (h *WebSocketHub) run() {
 			h.connections[conn.ID] = conn
 			h.mutex.Unlock()
 			log.Printf("WebSocket client connected: %s (user: %s)", conn.ID, conn.UserID)
-			
+
 			// Send welcome message
 			welcome := WebSocketMessage{
 				Type:      "welcome",
@@ -149,17 +149,17 @@ func (h *WebSocketHub) broadcastEvent(event Event) {
 	// Send to relevant connections based on user ID
 	for _, conn := range h.connections {
 		shouldSend := false
-		
+
 		// Send to user if event is for them
 		if event.UserID != nil && conn.UserID == *event.UserID {
 			shouldSend = true
 		}
-		
+
 		// Send to client if event is from them
 		if event.ClientID != nil && conn.ClientID == *event.ClientID {
 			shouldSend = true
 		}
-		
+
 		// Send admin events to admin users (you can add admin check here)
 		if conn.UserID != "" {
 			shouldSend = true // For now, send all events to all authenticated users
@@ -223,9 +223,9 @@ func HandleWebSocket(c *gin.Context) {
 	// Get user/client info from query params or headers
 	userID := c.Query("user_id")
 	clientID := c.Query("client_id")
-	
+
 	// In production, you should validate the user/client authentication here
-	
+
 	conn, err := upgrader.Upgrade(c.Writer, c.Request, nil)
 	if err != nil {
 		log.Printf("WebSocket upgrade failed: %v", err)
@@ -340,11 +340,11 @@ func (c *WebSocketConnection) handleMessage(message []byte) {
 			Timestamp: time.Now().UTC(),
 		}
 		c.Hub.sendToConnection(c, response)
-	
+
 	case "subscribe":
 		// Handle subscription changes
 		log.Printf("WebSocket subscription change from %s", c.ID)
-	
+
 	default:
 		log.Printf("Unknown WebSocket message type: %s", msgType)
 	}

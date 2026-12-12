@@ -1,8 +1,9 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
 import { Plus } from "./icons";
+import { fieldLabel, grantLabel, readableLabel } from "./display.mjs";
 import { errorMessage, submit, useSession } from "./session";
-import { DateLabel, Feedback, FormError, PageHeading, Section, Status, Table, useResource } from "./shared";
+import { DateLabel, DateTimeLabel, Feedback, FormError, PageControls, PageHeading, Section, Status, Table, useResource } from "./shared";
 
 function AssetForm({ path, organizations, afterSave }) {
   const [pending, setPending] = useState(false);
@@ -55,63 +56,103 @@ export function AssetCatalog({ admin = false, organizations }) {
   );
 }
 
-function RequestForm({ onSaved, onCancel }) {
+function RequestForm({ onSaved, onCancel, renewal }) {
   const catalog = useResource("/organization/assets");
+  const templates = useResource("/organization/templates");
+  const [templateID,setTemplateID] = useState("");
+  const [fields,setFields] = useState(renewal?.asset_keys || []);
+  const [preview,setPreview] = useState(null);
+  const draftVersion = useRef(0);
+  const matchingTemplates = templates.data?.filter((template) => template.attributes?.length &&
+    template.attributes.every((key) => catalog.data?.some((asset) => asset.asset_key === key))) || [];
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
 
   async function handleSubmit(event) {
     event.preventDefault();
-    const fields = new FormData(event.currentTarget);
-    const assetKeys = fields.getAll("asset");
-    if (assetKeys.length === 0) {
-      setError("Select at least one data field.");
+    const version = draftVersion.current;
+    const form = new FormData(event.currentTarget);
+    const assetKeys = form.getAll("asset");
+    const actions = form.getAll("operation");
+    if (assetKeys.length === 0 || actions.length === 0) {
+      setError("Select at least one data field and operation.");
       return;
     }
     setPending(true);
     setError("");
     try {
-      await submit("/consent-requests", {
-        recipient_email: fields.get("recipient").trim(),
-        purposes: [fields.get("purpose").trim()],
+      const payload = preview?.payload || {
+        ...(renewal ? { user_id: renewal.user_id, renewal_of: renewal.id } : { recipient_email: form.get("recipient").trim() }),
+        purposes: [form.get("purpose").trim()],
         asset_keys: assetKeys,
-        actions: ["read"],
-        request_message: fields.get("message").trim(),
-        expires_at: new Date(Date.now() + Number(fields.get("days")) * 86400000).toISOString(),
-      });
-      onSaved();
+        ...(templateID && { template_id: templateID }),
+        actions,
+        validity_days: Number(form.get("days")),
+        request_message: form.get("message").trim(),
+        expires_at: new Date(Date.now() + Number(form.get("deadline")) * 86400000).toISOString(),
+      };
+      if (preview) {
+        await submit("/consent-requests", payload);
+        onSaved();
+      } else {
+        const result = await submit("/consent-requests/preview", payload);
+        if (version === draftVersion.current) setPreview({ ...result, payload });
+      }
     } catch (failure) {
-      setError(errorMessage(failure));
+      if (preview || version === draftVersion.current) setError(errorMessage(failure));
     } finally {
       setPending(false);
     }
   }
 
   return (
-    <Section title="New consent request">
-      <form className="form inset" onSubmit={handleSubmit}>
+    <Section title={renewal ? "Request consent renewal" : "New consent request"}>
+      <form className="form inset" onSubmit={handleSubmit} onChange={() => {
+        draftVersion.current += 1;
+        setPreview(null);
+      }}>
         <div className="form-grid">
-          <label>Recipient email<input name="recipient" type="email" required /></label>
-          <label>Purpose<input name="purpose" required maxLength={120} /></label>
+          {renewal ? <p><strong>Recipient</strong> {renewal.recipient_name}</p> : <label>Recipient email<input name="recipient" type="email" required /></label>}
+          <label>Purpose<input name="purpose" defaultValue={renewal?.purposes.join(", ")} required maxLength={120} /></label>
         </div>
+        {matchingTemplates.length > 0 && <label>Template <small>Optional</small><select value={templateID} onChange={(event) => {
+          const chosen = matchingTemplates.find((template) => template.id === event.target.value);
+          setTemplateID(event.target.value);
+          if (chosen) setFields(chosen.attributes);
+        }}><option value="">Choose fields manually</option>{matchingTemplates.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>}
         <fieldset><legend>Data fields</legend>
           <Feedback {...catalog} value={catalog.data} empty="Add a data field to your catalog before sending a request.">
             <div className="field-options">{catalog.data?.map((asset) =>
-              <label className="check" key={asset.id}><input type="checkbox" name="asset" value={asset.asset_key} /><span>{asset.description || asset.asset_key}<small>{asset.asset_key}</small></span></label>
+              <label className="check" key={asset.id}><input type="checkbox" name="asset" value={asset.asset_key} checked={fields.includes(asset.asset_key)} onChange={(event) => setFields(event.target.checked ? [...fields,asset.asset_key] : fields.filter((key) => key !== asset.asset_key))} /><span>{fieldLabel(asset.asset_key,asset.description)}<small>{asset.asset_key}{asset.sensitivity_level >= 3 && " · High sensitivity"}</small></span></label>
             )}</div>
           </Feedback>
         </fieldset>
-        <label>Access duration<select name="days" defaultValue="7"><option value="1">1 day</option><option value="7">7 days</option><option value="30">30 days</option><option value="90">90 days</option></select></label>
+        <fieldset><legend>Requested operations</legend><div className="field-options">
+          {["read","write","share"].map((op) => <label className="check" key={op}><input name="operation" type="checkbox" value={op} defaultChecked={renewal ? renewal.actions.includes(op) : op === "read"} />{op}</label>)}
+        </div></fieldset>
+        <label>Review deadline in days<input type="number" name="deadline" min="1" max="90" defaultValue="7" required /></label>
+        <label>Access duration after approval<select name="days" defaultValue="7"><option value="1">1 day</option><option value="7">7 days</option><option value="30">30 days</option><option value="90">90 days</option></select></label>
         <label>Message <small>Optional</small><textarea name="message" rows="3" maxLength={1000} /></label>
         <FormError message={error} />
-        <div className="actions"><button className="primary" disabled={pending || !catalog.data?.length}>{pending ? "Sending…" : "Send request"}</button><button type="button" onClick={onCancel} disabled={pending}>Cancel</button></div>
+        {preview && <aside className="request-preview">
+          <h3>Recipient preview</h3>
+          <p>{preview.recipient} will see {preview.request.asset_keys.length} requested fields for {preview.request.validity_days} days of {preview.request.actions.map(readableLabel).join(", ").toLowerCase()} access.</p>
+          <p><strong>Review deadline</strong> <DateTimeLabel value={preview.payload.expires_at} /></p>
+          <p><strong>Purpose</strong> {preview.request.purposes.map(readableLabel).join(", ")}</p>
+          <ul>{preview.request.asset_keys.map((field) => {
+            const metadata = preview.request.attributes.field_details[field];
+            return <li key={field}>{fieldLabel(field, metadata.label)}{metadata.sensitive && " · High sensitivity"}</li>;
+          })}</ul>
+          <small>{preview.policy}</small>
+        </aside>}
+        <div className="actions"><button className="primary" disabled={pending || !catalog.data?.length}>{pending ? "Working…" : preview ? "Send request" : "Preview request"}</button><button type="button" onClick={onCancel} disabled={pending}>Cancel</button></div>
       </form>
     </Section>
   );
 }
 
-function Decision({ request, onSaved, onCancel }) {
-  const [fields, setFields] = useState(request.asset_keys);
+export function Decision({ request, onSaved, onCancel }) {
+  const [fields, setFields] = useState([]);
   const [response, setResponse] = useState("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
@@ -130,56 +171,82 @@ function Decision({ request, onSaved, onCancel }) {
   }
 
   return (
-    <Section title={request.purposes.join(", ")} action={<button className="quiet" onClick={onCancel} disabled={pending}>Close review</button>}>
+    <Section title={request.purposes.map(readableLabel).join(", ")} action={onCancel && <button className="quiet" onClick={onCancel} disabled={pending}>Close review</button>}>
       <div className="form inset">
-        <p><strong>{request.requester_name || "Requesting organization"}</strong> is requesting {request.actions.join(", ")} access until <DateLabel value={request.expires_at} />.</p>
+        <p><strong>{request.requester_name || "Requesting organization"}</strong> is requesting {request.actions.join(", ")} access {request.validity_days ? `for ${request.validity_days} days from approval` : <>until <DateLabel value={request.expires_at} /></>}. Review by <DateLabel value={request.expires_at} />.</p>
+        {request.attributes?.template_name && <p>Template <strong>{request.attributes.template_name}</strong></p>}
         {request.request_message && <p className="request-note">{request.request_message}</p>}
         <fieldset>
           <legend>Fields you agree to share</legend>
-          <div className="field-options">{request.asset_keys.map((field) =>
-            <label className="check mono" key={field}><input type="checkbox" checked={fields.includes(field)} onChange={(event) => setFields(event.target.checked ? [...fields, field] : fields.filter((value) => value !== field))} />{field}</label>
-          )}</div>
+          <div className="field-options">{request.asset_keys.map((field) => {
+            const metadata = request.attributes?.field_details?.[field];
+            return <label className="check" key={field}><input type="checkbox" checked={fields.includes(field)} onChange={(event) => setFields(event.target.checked ? [...fields, field] : fields.filter((value) => value !== field))} />
+              <span>{fieldLabel(field, metadata?.label)}<small className="mono">{field}{metadata?.sensitive && " · High sensitivity"}</small></span></label>;
+          })}</div>
         </fieldset>
+        <p aria-live="polite">{fields.length} of {request.asset_keys.length} fields selected. You can suspend or revoke access from your consent overview.</p>
         <label>Reason for rejecting <small>Optional</small><textarea rows="2" maxLength={1000} value={response} onChange={(event) => setResponse(event.target.value)} /></label>
         <FormError message={error} />
-        <div className="actions"><button className="primary" disabled={pending || !fields.length} onClick={() => decide("approve")}>Approve selected fields</button><button className="danger" disabled={pending} onClick={() => decide("reject")}>Reject request</button></div>
+        <div className="actions"><button disabled={pending || !fields.length} onClick={() => decide("approve")}>Approve selected fields</button><button className="danger" disabled={pending} onClick={() => decide("reject")}>Reject request</button></div>
       </div>
     </Section>
   );
 }
 
-function RequestsTable({ items, incoming, onReview }) {
+function useRequests(path) {
+  const [filter,setFilter] = useState("");
+  const [search,setSearch] = useState("");
+  const [offset,setOffset] = useState(0);
+  const items = useResource(`${path}?limit=30&offset=${offset}&status=${filter}&search=${encodeURIComponent(search)}`, 15000);
+  return { ...items, filter, search, offset, setOffset,
+    updateFilter(value) { setFilter(value); setOffset(0); }, updateSearch(value) { setSearch(value); setOffset(0); } };
+}
+
+function RequestsTable({ items, incoming, onReview, onRenew }) {
+  const requests = items.data?.requests;
   return (
     <Section title={incoming ? "Consent requests" : "Sent requests"} action={<button className="quiet" onClick={items.refresh}>Refresh</button>}>
-      <Feedback {...items} value={items.data?.requests} empty={incoming ? "You haven’t received any consent requests." : "Your institution hasn’t sent any requests."}>
-        <Table headers={[incoming ? "Organization" : "Recipient", "Purpose and fields", "Status", "Expires", ...(incoming ? ["Action"] : [])]}>
-          {items.data?.requests.map((request) => (
+      <div className="table-tools"><label>Search requests<input value={items.search} maxLength={150} onChange={(event) => items.updateSearch(event.target.value)} /></label>
+        <label>Status<select value={items.filter} onChange={(event) => items.updateFilter(event.target.value)}>
+          <option value="">All</option>{["pending","approved","rejected","expired"].map((status) => <option key={status} value={status}>{readableLabel(status)}</option>)}</select></label></div>
+      <Feedback {...items} value={requests} empty="No requests match this view.">
+        <Table headers={[incoming ? "Organization" : "Recipient", "Purpose and fields", "Status", "Review deadline", "Action"]}>
+          {requests?.map((request) => (
             <tr key={request.id}>
               <td><strong>{(incoming ? request.requester_name : request.recipient_name) || "—"}</strong></td>
-              <td><strong>{request.purposes.join(", ")}</strong><small>{request.asset_keys.join(", ")}</small>{request.response_message && <small>{request.response_message}</small>}</td>
+              <td><strong>{request.purposes.map(readableLabel).join(", ")}</strong><small>{request.asset_keys.map((field) => fieldLabel(field,request.attributes?.field_details?.[field]?.label)).join(", ")}</small>{request.response_message && <small>{request.response_message}</small>}</td>
               <td><Status value={request.status} />{!incoming && request.status === "approved" && <small>{request.active_fields} active {request.active_fields === 1 ? "field" : "fields"}</small>}</td>
               <td><DateLabel value={request.expires_at} /></td>
-              {incoming && <td>{request.status === "pending" && <button className="quiet" onClick={() => onReview(request)}>Review</button>}</td>}
+              <td><div className="actions">
+                {incoming && request.status === "pending" ? <button className="quiet" onClick={() => onReview(request)}>Review</button> : <Link to={`/requests/${request.id}`}>View</Link>}
+                {request.status === "approved" && <Link to={`/receipts/${request.id}`}>Receipt</Link>}
+                {!incoming && request.status === "approved" && <button className="quiet" onClick={() => onRenew(request)}>Request renewal</button>}
+              </div></td>
             </tr>
           ))}
         </Table>
       </Feedback>
+      <PageControls offset={items.offset} more={items.data?.more} onChange={items.setOffset} />
     </Section>
   );
 }
 
-function GrantsTable({ grants, afterRevoke }) {
+function GrantsTable({ grants, afterChange, offset, onPage }) {
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (hash.startsWith("#grant-")) document.getElementById(hash.slice(1))?.scrollIntoView({ block:"center" });
+  },[hash,grants.data]);
   const [confirm, setConfirm] = useState("");
   const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
 
-  async function revoke(id) {
+  async function changeGrant(id, action) {
     setWorking(true);
     setError("");
     try {
-      await submit(`/users/me/grants/${id}/revoke`);
+      await submit(`/users/me/grants/${id}/${action}`);
       grants.refresh();
-      afterRevoke();
+      afterChange(action);
       setConfirm("");
     } catch (failure) {
       setError(errorMessage(failure));
@@ -191,14 +258,22 @@ function GrantsTable({ grants, afterRevoke }) {
   return (
     <Section title="Access granted">
       <FormError message={error} />
-      <Feedback {...grants} value={grants.data} empty="Approved data fields will appear here.">
+      <Feedback {...grants} value={grants.data?.items} empty="Approved data fields will appear here.">
         <Table headers={["Organization", "Data field", "Purpose", "Status", "Expires", "Action"]}>
-          {grants.data?.map((grant) => {
-            const status = grant.status === "active" && grant.valid_to && new Date(grant.valid_to) <= new Date() ? "expired" : grant.status;
-            return <tr key={grant.id}><td>{grant.requester_name || "—"}</td><td className="mono">{grant.scope}</td><td>{grant.purpose}</td><td><Status value={status} /></td><td><DateLabel value={grant.valid_to} /></td><td>{status === "active" && (confirm === grant.id ? <div className="actions"><button className="danger" disabled={working} onClick={() => revoke(grant.id)}>Confirm</button><button className="quiet" disabled={working} onClick={() => setConfirm("")}>Cancel</button></div> : <button className="quiet" onClick={() => setConfirm(grant.id)}>Revoke</button>)}</td></tr>;
+          {grants.data?.items?.map((grant) => {
+            const status = grant.lifecycle_status || grant.status;
+            return <tr id={`grant-${grant.id}`} key={grant.id}><td>{grant.requester_name || "—"}</td><td>{fieldLabel(grant.scope)}<small className="mono">{grant.scope}</small></td><td>{readableLabel(grant.purpose)}<small>{Object.keys(grant.allowed_actions || {}).map(readableLabel).join(", ")}</small></td><td><Status value={grantLabel(grant.status,grant.valid_to)} /></td><td><DateLabel value={grant.valid_to} /></td><td><div className="actions">
+              {grant.request_id && <Link to={`/receipts/${grant.request_id}`}>Receipt</Link>}
+              {status === "active" && <button className="quiet" disabled={working} onClick={() => changeGrant(grant.id,"suspend")}>Suspend</button>}
+              {status === "suspended" && <button className="quiet" disabled={working} onClick={() => changeGrant(grant.id,"resume")}>Resume</button>}
+              {["active","suspended"].includes(status) && (confirm === grant.id ?
+                <><button className="danger" disabled={working} onClick={() => changeGrant(grant.id,"revoke")}>Confirm revoke</button><button className="quiet" disabled={working} onClick={() => setConfirm("")}>Cancel</button></> :
+                <button className="quiet" disabled={working} onClick={() => setConfirm(grant.id)}>Revoke</button>)}
+            </div></td></tr>;
           })}
         </Table>
       </Feedback>
+      <PageControls offset={offset} more={grants.data?.more} onChange={onPage} />
     </Section>
   );
 }
@@ -248,13 +323,14 @@ function MetricStrip({ metrics }) {
 }
 
 function Personal({ user }) {
-  const requests = useResource(`/consent-requests/user/${user.id}`, 15000);
-  const grants = useResource("/users/me/grants", 15000);
+  const requests = useRequests(`/consent-requests/user/${user.id}`);
+  const [grantOffset,setGrantOffset] = useState(0);
+  const grants = useResource(`/users/me/grants?limit=30&offset=${grantOffset}`, 15000);
   const consents = useResource(`/users/${user.id}/consents`);
   const [review, setReview] = useState(null);
   const [notice, setNotice] = useState("");
-  const pending = requests.data?.requests.filter((item) => item.status === "pending").length;
-  const active = grants.data?.filter((grant) => grant.status === "active" && (!grant.valid_to || new Date(grant.valid_to) > new Date())).length;
+  const pending = requests.data?.counts?.pending;
+  const active = grants.data?.active;
 
   function saved(action) {
     setReview(null);
@@ -266,46 +342,56 @@ function Personal({ user }) {
   return (
     <>
       <PageHeading title="Consent overview" description="Review who is requesting access to your data and manage the fields you’ve shared." />
-      <MetricStrip metrics={[["Pending requests", pending], ["Active grants", active], ["Requests received", requests.data?.count]]} />
+      <MetricStrip metrics={[["Pending requests", pending], ["Active grants", active], ["Requests received", requests.data?.counts.total]]} />
       {notice && <p className="notice" role="status">{notice}</p>}
       {review && <Decision key={review.id} request={review} onSaved={saved} onCancel={() => setReview(null)} />}
       <RequestsTable items={requests} incoming onReview={setReview} />
-      <GrantsTable grants={grants} afterRevoke={() => setNotice("Access revoked.")} />
+      <GrantsTable grants={grants} offset={grantOffset} onPage={setGrantOffset} afterChange={(action) => { requests.refresh(); setNotice({ revoke:"Access revoked.", suspend:"Access suspended.", resume:"Access resumed." }[action]); }} />
       <PurposeConsents consents={consents} />
     </>
   );
 }
 
 function Institution({ expanded }) {
-  const requests = useResource("/consent-requests/requester", 15000);
+  const requests = useRequests("/consent-requests/requester");
   const [creating, setCreating] = useState(false);
+  const [renewal,setRenewal] = useState(null);
   const [notice, setNotice] = useState("");
-  const records = requests.data?.requests;
-  const count = (status) => records?.filter((record) => record.status === status).length;
+  const counts = requests.data?.counts;
 
   return (
     <>
-      <PageHeading title={expanded ? "Consent requests" : "Institution overview"} description="Request access to specific data fields and track each recipient’s decision." action={expanded ? <button className="primary" onClick={() => setCreating(!creating)}><Plus fontSize="small" /> New request</button> : <Link className="button primary" to="/institution">Manage requests</Link>} />
-      {!expanded && <MetricStrip metrics={[["Awaiting review", count("pending")], ["Approved", count("approved")], ["Requests sent", records?.length]]} />}
+      <PageHeading title={expanded ? "Consent requests" : "Institution overview"} description="Request access to specific data fields and track each recipient’s decision." action={expanded ? <button className="primary" onClick={() => { setRenewal(null); setCreating(!creating); }}><Plus fontSize="small" /> New request</button> : <Link className="button primary" to="/institution">Manage requests</Link>} />
+      {!expanded && <MetricStrip metrics={[["Awaiting review", counts?.pending], ["Approved", counts?.approved], ["Requests sent", counts?.total]]} />}
       {notice && <p className="notice" role="status">{notice}</p>}
-      {creating && <RequestForm onCancel={() => setCreating(false)} onSaved={() => { setCreating(false); requests.refresh(); setNotice("Consent request sent."); }} />}
-      <RequestsTable items={requests} />
+      {creating && <RequestForm key={renewal?.id || "new"} renewal={renewal} onCancel={() => setCreating(false)} onSaved={() => { setCreating(false); requests.refresh(); setNotice("Consent request sent."); }} />}
+      <RequestsTable items={requests} onRenew={(request) => { setRenewal(request); setCreating(true); }} />
       {expanded && <AssetCatalog />}
     </>
   );
 }
 
 function SystemOverview() {
-  const organizations = useResource("/admin/organizations?status=pending");
-  const requests = useResource("/admin/consent-requests/pending");
-  const clients = useResource("/clients");
+  const overview = useResource("/admin/overview",20000);
+  const data = overview.data;
+  const organizations = useResource("/admin/organizations?status=pending&limit=8");
   return (
     <>
       <PageHeading title="System overview" description="Review institution applications, manage data catalogs, and register client applications." action={<Link className="button primary" to="/admin">Open administration</Link>} />
-      <MetricStrip metrics={[["Applications to review", organizations.data?.length], ["Pending consent requests", requests.data?.count], ["API clients", clients.data?.length]]} />
-      <Section title="Pending applications">
-        <Feedback {...organizations} value={organizations.data} empty="There are no pending applications.">
-          <Table headers={["Institution", "Contact email", "Submitted"]}>{organizations.data?.map((org) => <tr key={org.id}><td>{org.name}</td><td>{org.contact_email}</td><td><DateLabel value={org.created_at} /></td></tr>)}</Table>
+      <FormError message={overview.error} />
+      <MetricStrip metrics={[["Applications to review",data?.pending_organizations],["Registered institutions",data?.registered_organizations],["Active API clients",data?.active_clients]]} />
+      <MetricStrip metrics={[["Pending consent requests",data?.pending_requests],["Authorization denials · 7 days",data?.recent_denials],["Email failures · 7 days",data?.email_failures]]} />
+      <Section title="Pending applications" action={<Link to="/admin">Review applications</Link>}>
+        <Feedback {...organizations} value={organizations.data?.items} empty="There are no pending applications.">
+          <Table headers={["Institution", "Contact email", "Submitted"]}>{organizations.data?.items?.map((org) => <tr key={org.id}><td>{org.name}</td><td>{org.contact_email}</td><td><DateLabel value={org.created_at} /></td></tr>)}</Table>
+        </Feedback>
+      </Section>
+      <Section title="Recent consent and administration activity" action={<Link to="/audit">Verify audit integrity</Link>}>
+        <Feedback {...overview} value={data?.activity} empty="No activity has been recorded.">
+          <Table headers={["Event","Institution","Time"]}>{data?.activity.map((event,index) => <tr key={event.created_at+index}>
+            <td>{event.decision === "denied" ? "Authorization denied" : readableLabel(event.action)}</td>
+            <td>{event.organization || "—"}</td><td><DateTimeLabel value={event.created_at} /></td>
+          </tr>)}</Table>
         </Feedback>
       </Section>
     </>

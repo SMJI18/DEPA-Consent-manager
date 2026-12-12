@@ -1,0 +1,9 @@
+.env*
+bin/
+logs/
+dev-mail/
+.local/
+**/*.log
+**/*.dump
+**/*.pem
+**/*.key

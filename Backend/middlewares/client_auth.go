@@ -3,11 +3,13 @@ package middlewares
 import (
 	"depa-consent-backend/models"
 	"depa-consent-backend/utils"
+	"errors"
 	"net/http"
 	"os"
 	"slices"
 
 	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5"
 )
 
 func ClientAuthMiddleware() gin.HandlerFunc {
@@ -18,7 +20,12 @@ func ClientAuthMiddleware() gin.HandlerFunc {
 			c.Abort()
 			return
 		}
-		client, err := models.GetClientByID(id)
+		client, err := models.GetClientByID(c.Request.Context(), id)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			utils.ErrorResponse(c, http.StatusServiceUnavailable, "Client verification is temporarily unavailable")
+			c.Abort()
+			return
+		}
 		if err != nil || client.Status != "active" || client.SecretVersion != version {
 			utils.ErrorResponse(c, http.StatusUnauthorized, "Client is unavailable")
 			c.Abort()

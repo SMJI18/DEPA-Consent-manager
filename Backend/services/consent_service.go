@@ -1,13 +1,14 @@
 package services
 
 import (
+	"context"
 	"depa-consent-backend/models"
 	"errors"
 )
 
 // CreateConsent validates and persists a consent record.
 // It uses geo detection to set region and an IAB helper to produce a TC string.
-func CreateConsent(c models.Consent, ipAddr string) (*models.Consent, error) {
+func CreateConsent(ctx context.Context, c models.Consent, ipAddr string, actor models.AuditActor) (*models.Consent, error) {
 	if c.UserID == "" {
 		return nil, errors.New("user_id is required")
 	}
@@ -22,7 +23,7 @@ func CreateConsent(c models.Consent, ipAddr string) (*models.Consent, error) {
 	if c.PolicyVersion == "" {
 		c.PolicyVersion = "1.0"
 	}
-	created, err := models.CreateConsent(c)
+	created, err := models.CreateAuditedConsent(ctx, c, actor)
 	if err != nil {
 		return nil, err
 	}
@@ -38,12 +39,12 @@ func CreateConsent(c models.Consent, ipAddr string) (*models.Consent, error) {
 	return created, nil
 }
 
-func RevokeConsentByID(id, userID string) (*models.Consent, error) {
+func RevokeConsentByID(ctx context.Context, id string, actor models.AuditActor) (*models.Consent, error) {
 	if id == "" {
 		return nil, errors.New("id required")
 	}
 
-	revoked, err := models.RevokeConsent(id, userID)
+	revoked, err := models.RevokeConsent(ctx, id, actor)
 	if err != nil {
 		return nil, err
 	}

@@ -1,17 +1,18 @@
 # Consent Manager API
 
-Start from this directory with `go run .`. The API expects PostgreSQL and a signing secret of at least 32 characters. It reads `DATABASE_URL` first and can also read `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, and `DB_NAME`. It loads `.env` as a fallback for variables absent from the process environment.
+Start in this directory with `go run .` or `go run main.go`. Initialize or upgrade PostgreSQL using the root Makefile first. The API reads `DATABASE_URL` or the five `DB_*` settings in [.env.example](.env.example). It loads `.env` only for values absent from the environment.
 
-| Setting | Purpose |
-| --- | --- |
-| `JWT_SECRET` | Secret used to sign user and client tokens |
-| `BIND_HOST` | Defaults to loopback. For a container use `0.0.0.0` behind a TLS reverse proxy |
-| `PORT` | Defaults to 8080 |
-| `CORS_ORIGINS` | Comma-separated browser origins. Defaults to local Vite origins |
-| `TEST_DATABASE_URL` | Enables integration tests against a separate disposable database |
+- `JWT_SECRET` must contain at least 32 characters. Reissue client tokens and sign in again after the upgrade.
+- `BIND_HOST` defaults to loopback. If a deployment changes the binding, place the API behind TLS. Use a separate PostgreSQL runtime role and apply [runtime permissions](../database/runtime-permissions.sql) with `psql … -v app_role=depa_app -f database/runtime-permissions.sql`.
+- `PORT` defaults to 8080. Set `CORS_ORIGINS` to explicit browser origins.
+- `APP_ENV=development` and a private `DEV_EMAIL_DIR` enable private file delivery for verification and password recovery. For SMTP, set `SMTP_HOST`, `SMTP_PORT`, and `SMTP_FROM`, and add `SMTP_USERNAME` and `SMTP_PASSWORD` if required. The SMTP mailer requires STARTTLS. Production also requires a separate `MAIL_TOKEN_SECRET`.
+- `TEST_DATABASE_URL` enables integration tests against a dedicated database initialized with all migrations.
+- `WEBHOOK_ALLOWED_HOSTS` lists permitted HTTPS webhook hosts. `AUDIT_CHECKPOINT_HASH` holds a previously verified head stored independently of PostgreSQL.
 
-Bearer tokens for users and API clients have separate scopes. User roles are resolved from the database. An institution can submit requests for fields in its own catalog, and only the recipient can decide or revoke grants. The verification endpoint authorizes only matching, active, unexpired grants connected to that organization or client.
+The new consent and audit APIs retain the usual JSON envelope with `success` and `data`. User endpoints accept an opaque Bearer session. Client-authenticated verification uses the short-lived token from `POST /auth/token`. A `200` verification can contain `allowed: false`, which is explicitly stored as a denied authorization decision. Legacy healthcare and education record exports remain administrator-only. Recipient authorization uses the canonical consent request and grant routes.
 
-The audit API hides legacy request and response bodies. Existing audit rows retain their original data and integrity hashes. If earlier deployments stored signup passwords in those rows, treat the database records and backups as sensitive, rotate the affected credentials, and handle cleanup under your retention policy.
+Audit JSON and CSV are scoped to the principal, institution, or system role. Legacy request and response bodies are omitted from normal audit responses. Historical rows keep their original data and hashes. If a pre-hardening deployment captured signup passwords in audit rows, handle those accounts and backups under your credential and retention procedures.
 
-Healthcare and education records, webhook delivery, and reporting APIs are separate from the browser workflow. Independent compliance assessments are required. SMS and push delivery need providers. A consent-string encoder must be registered to emit an IAB consent string. Set `WEBHOOK_ALLOWED_HOSTS` to a comma-separated list of approved HTTPS destination hostnames to enable outbound webhooks. Set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, and `SMTP_FROM` to configure email. Outbound integrations require deployment configuration and independent verification.
+The local API reference and generated Postman collection are served under `/api/docs/`. SMTP, outbound webhook infrastructure, and regulatory assessment are deployment concerns. External push and SMS transports require providers.
+
+For startup readiness, production variables, checkpoints, and disaster recovery, see [deployment and recovery](../DEPLOYMENT.md).

@@ -19,7 +19,7 @@ func GetRecentEvents(c *gin.Context) {
 	userID := c.Query("user_id")
 	clientID := c.Query("client_id")
 	limitStr := c.DefaultQuery("limit", "50")
-	
+
 	limit, err := strconv.Atoi(limitStr)
 	if err != nil {
 		limit = 50
@@ -27,11 +27,11 @@ func GetRecentEvents(c *gin.Context) {
 
 	// Create filter based on query parameters
 	filter := services.EventFilter{}
-	
+
 	if userID != "" {
 		filter.UserID = &userID
 	}
-	
+
 	if clientID != "" {
 		filter.ClientID = &clientID
 	}
@@ -73,9 +73,9 @@ func SendRealtimeNotification(c *gin.Context) {
 		Type: "notification",
 		Data: map[string]interface{}{
 			"notification_type": req.Type,
-			"title":            req.Title,
-			"message":          req.Message,
-			"data":             req.Data,
+			"title":             req.Title,
+			"message":           req.Message,
+			"data":              req.Data,
 		},
 	}
 

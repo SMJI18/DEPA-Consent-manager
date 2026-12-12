@@ -26,6 +26,10 @@ type Consent struct {
 
 // CreateConsent persists a new consent into the database.
 func CreateConsent(c Consent) (*Consent, error) {
+	return CreateAuditedConsent(context.Background(), c, AuditActor{Kind: "user", ID: c.UserID, Role: "end_user"})
+}
+
+func CreateAuditedConsent(ctx context.Context, c Consent, actor AuditActor) (*Consent, error) {
 	db, err := getDB()
 	if err != nil {
 		return nil, err
@@ -42,7 +46,12 @@ func CreateConsent(c Consent) (*Consent, error) {
 	purposesJSON, _ := json.Marshal(c.Purposes)
 	vendorsJSON, _ := json.Marshal(c.Vendors)
 
-	_, err = db.Exec(context.Background(),
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	_, err = tx.Exec(ctx,
 		`INSERT INTO consents (id, user_id, region, purposes, vendors, policy_version, tc_string, status, created_at, updated_at)
          VALUES ($1,$2,$3,$4::jsonb,$5::jsonb,$6,$7,$8,$9,$10)`,
 		c.ID, c.UserID, c.Region, string(purposesJSON), string(vendorsJSON), c.PolicyVersion, c.TCString, c.Status, c.CreatedAt, c.UpdatedAt,
@@ -50,22 +59,40 @@ func CreateConsent(c Consent) (*Consent, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &c, nil
+	if err = actor.append(ctx, tx, "purpose_consent_created", "purpose_consent", c.ID, map[string]interface{}{
+		"user_id": c.UserID, "purposes": c.Purposes, "vendors": c.Vendors,
+	}); err != nil {
+		return nil, err
+	}
+	return &c, tx.Commit(ctx)
 }
 
 // RevokeConsent marks an existing consent as revoked and sets withdrawn timestamp.
-func RevokeConsent(id, userID string) (*Consent, error) {
+func RevokeConsent(ctx context.Context, id string, actor AuditActor) (*Consent, error) {
 	db, err := getDB()
 	if err != nil {
 		return nil, err
 	}
 	now := time.Now().UTC()
 	var consent Consent
-	err = db.QueryRow(context.Background(), `UPDATE consents
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	err = tx.QueryRow(ctx, `UPDATE consents
 		SET status = 'revoked', withdrawn_at = COALESCE(withdrawn_at, $1), updated_at = $1
-		WHERE id = $2 AND user_id = $3 RETURNING id, user_id, status, withdrawn_at, updated_at`, now, id, userID).
+		WHERE id = $2 AND user_id = $3 RETURNING id, user_id, status, withdrawn_at, updated_at`, now, id, actor.ID).
 		Scan(&consent.ID, &consent.UserID, &consent.Status, &consent.WithdrawnAt, &consent.UpdatedAt)
-	return &consent, err
+	if err != nil {
+		return nil, err
+	}
+	if err = actor.append(ctx, tx, "purpose_consent_revoked", "purpose_consent", id, map[string]interface{}{
+		"user_id": actor.ID, "state": "revoked",
+	}); err != nil {
+		return nil, err
+	}
+	return &consent, tx.Commit(ctx)
 }
 
 // GetConsentsByUserID fetches consents for a user.

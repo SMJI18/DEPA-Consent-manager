@@ -81,6 +81,10 @@ func CreateOrganizationSignup(input OrganizationSignupInput) (*Organization, *Us
 	if err != nil {
 		return nil, nil, err
 	}
+	actor := AuditActor{ID: admin.ID, Kind: "user", Role: "institution_admin", OrganizationID: org.ID}
+	if err := actor.append(ctx, tx, "account_institution_applied", "account", admin.ID, nil); err != nil {
+		return nil, nil, err
+	}
 
 	if err := tx.Commit(ctx); err != nil {
 		return nil, nil, err
@@ -90,18 +94,22 @@ func CreateOrganizationSignup(input OrganizationSignupInput) (*Organization, *Us
 }
 
 func GetOrganizationsByStatus(status string) ([]Organization, error) {
+	return OrganizationPage(context.Background(), status, 0, 0)
+}
+
+func OrganizationPage(ctx context.Context, status string, limit, offset int) ([]Organization, error) {
 	db, err := getDB()
 	if err != nil {
 		return nil, err
 	}
 
 	rows, err := db.Query(
-		context.Background(),
+		ctx,
 		`SELECT id, name, contact_email, contact_phone, status, COALESCE(review_note, ''), created_at
 		 FROM organizations
 		 WHERE status = $1
-		 ORDER BY created_at ASC`,
-		status,
+		 ORDER BY created_at ASC,id ASC LIMIT NULLIF($2,0) OFFSET $3`,
+		status, limit, offset,
 	)
 	if err != nil {
 		return nil, err
@@ -125,12 +133,46 @@ func GetOrganizationsByStatus(status string) ([]Organization, error) {
 }
 
 func UpdateOrganizationStatus(id, status, note string) (*Organization, error) {
+	return ReviewOrganization(context.Background(), id, status, note, AuditActor{Kind: "system", Role: "system_admin"})
+}
+
+func SetOrganizationAvailability(ctx context.Context, id string, suspended bool, actor AuditActor) (*Organization, error) {
+	db, err := getDB()
+	if err != nil {
+		return nil, err
+	}
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	from, to, action := "suspended", "approved", "organization_resumed"
+	if suspended {
+		from, to, action = "approved", "suspended", "organization_suspended"
+	}
+	org, err := scanOrganization(tx.QueryRow(ctx, `UPDATE organizations SET status=$3 WHERE id=$1 AND status=$2
+		RETURNING id,name,contact_email,contact_phone,status,COALESCE(review_note,''),created_at`, id, from, to))
+	if err != nil {
+		return nil, err
+	}
+	if suspended {
+		if _, err := tx.Exec(ctx, `DELETE FROM user_sessions s USING users u WHERE u.id=s.user_id AND u.organization_id=$1`, id); err != nil {
+			return nil, err
+		}
+	}
+	actor.OrganizationID = id
+	if err := actor.append(ctx, tx, action, "organization", id, nil); err != nil {
+		return nil, err
+	}
+	return org, tx.Commit(ctx)
+}
+
+func ReviewOrganization(ctx context.Context, id, status, note string, actor AuditActor) (*Organization, error) {
 	db, err := getDB()
 	if err != nil {
 		return nil, err
 	}
 
-	ctx := context.Background()
 	tx, err := db.Begin(ctx)
 	if err != nil {
 		return nil, err
@@ -170,6 +212,20 @@ func UpdateOrganizationStatus(id, status, note string) (*Organization, error) {
 		userStatus,
 		id,
 	); err != nil {
+		return nil, err
+	}
+
+	actor.OrganizationID = id
+	actor.OrganizationID = id
+	if err := actor.append(ctx, tx, "organization_"+status, "organization", id, nil); err != nil {
+		return nil, err
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO notifications (type,recipient_id,recipient_type,title,message,data,status,deduplication_key)
+		SELECT 'in_app',id,'user',$2,'Your institution application has been reviewed.',
+		jsonb_build_object('kind','institution','id',$1::text),'delivered',$3
+		FROM users WHERE organization_id = $1::uuid AND user_type IN ('admin','institution_admin')
+		ON CONFLICT (recipient_id,deduplication_key) DO NOTHING`, id, "Institution "+status, "organization:"+id+":"+status)
+	if err != nil {
 		return nil, err
 	}
 

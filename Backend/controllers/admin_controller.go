@@ -3,11 +3,12 @@ package controllers
 import (
 	"depa-consent-backend/models"
 	"depa-consent-backend/utils"
-	"github.com/google/uuid"
+	"errors"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 )
 
 func CreateTemplate(c *gin.Context) {
@@ -16,6 +17,7 @@ func CreateTemplate(c *gin.Context) {
 		utils.ErrorResponse(c, http.StatusBadRequest, "Invalid request")
 		return
 	}
+	req.CreatedBy = c.GetString("user_id")
 	template, err := models.CreateConsentTemplate(req)
 	if err != nil {
 		utils.ErrorResponse(c, http.StatusInternalServerError, err.Error())
@@ -170,11 +172,20 @@ func CreateAsset(c *gin.Context) {
 		req.OrgID = c.GetString("organization_id")
 	}
 	req.AssetKey = strings.TrimSpace(req.AssetKey)
+	req.Description = strings.TrimSpace(req.Description)
 	if _, err := uuid.Parse(req.OrgID); err != nil || req.AssetKey == "" || req.SensitivityLevel < 1 || req.SensitivityLevel > 3 {
 		utils.ErrorResponse(c, http.StatusBadRequest, "Organization, field key, and sensitivity (1–3) are required")
 		return
 	}
+	if len(req.AssetKey) > 150 || len(req.Description) > 240 {
+		utils.ErrorResponse(c, http.StatusBadRequest, "Use up to 150 bytes for the field key and 240 for the description")
+		return
+	}
 	asset, err := models.CreateAsset(req)
+	if errors.Is(err, models.ErrDuplicateAsset) {
+		utils.ErrorResponse(c, http.StatusConflict, err.Error())
+		return
+	}
 	if err != nil {
 		utils.ErrorResponse(c, http.StatusBadRequest, "Could not add the data field")
 		return

@@ -166,7 +166,7 @@ func processBulkOperation(operation models.BulkOperation) {
 			if err != nil {
 				results[entityID] = map[string]interface{}{
 					"status": "failed",
-					"error":  err.Error(),
+					"error":  "Organization could not be updated",
 				}
 			} else {
 				results[entityID] = map[string]interface{}{
@@ -178,7 +178,7 @@ func processBulkOperation(operation models.BulkOperation) {
 			if err != nil {
 				results[entityID] = map[string]interface{}{
 					"status": "failed",
-					"error":  err.Error(),
+					"error":  "Organization could not be updated",
 				}
 			} else {
 				results[entityID] = map[string]interface{}{

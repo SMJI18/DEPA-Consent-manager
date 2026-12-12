@@ -22,9 +22,9 @@ func CreateConsent(c *gin.Context) {
 	}
 	req.UserID, req.Status = c.GetString("user_id"), "granted"
 	ip := c.ClientIP()
-	created, err := services.CreateConsent(req, ip)
+	created, err := services.CreateConsent(c.Request.Context(), req, ip, actorFor(c))
 	if err != nil {
-		utils.ErrorResponse(c, http.StatusInternalServerError, err.Error())
+		utils.ErrorResponse(c, http.StatusInternalServerError, "Could not save consent")
 		return
 	}
 	utils.SuccessResponse(c, created)
@@ -36,13 +36,13 @@ func RevokeConsent(c *gin.Context) {
 		utils.ErrorResponse(c, http.StatusNotFound, "Consent not found")
 		return
 	}
-	consent, err := services.RevokeConsentByID(id, c.GetString("user_id"))
+	consent, err := services.RevokeConsentByID(c.Request.Context(), id, actorFor(c))
 	if errors.Is(err, pgx.ErrNoRows) {
 		utils.ErrorResponse(c, http.StatusNotFound, "Consent not found")
 		return
 	}
 	if err != nil {
-		utils.ErrorResponse(c, http.StatusInternalServerError, err.Error())
+		utils.ErrorResponse(c, http.StatusInternalServerError, "Could not save consent")
 		return
 	}
 	utils.SuccessResponse(c, consent)

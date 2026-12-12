@@ -1,59 +1,44 @@
 package utils
 
 import (
+	"errors"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
 )
 
-func GenerateJWT(userID, userType, secret string, duration time.Duration) (string, error) {
-	claims := jwt.MapClaims{
-		"user_id":   userID,
-		"user_type": userType,
-		"exp":       time.Now().Add(duration).Unix(),
-	}
-	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-	return token.SignedString([]byte(secret))
-}
+const clientIssuer = "depa-consent-manager"
+const clientAudience = "depa-consent-verification"
 
-func ValidateJWT(tokenStr, secret string) (string, string, error) {
-	token, err := jwt.Parse(tokenStr, func(token *jwt.Token) (interface{}, error) {
-		return []byte(secret), nil
-	}, jwt.WithValidMethods([]string{"HS256"}), jwt.WithExpirationRequired())
-	if err != nil || !token.Valid {
-		return "", "", err
-	}
-	claims, ok := token.Claims.(jwt.MapClaims)
-	if !ok {
-		return "", "", err
-	}
-	userID, _ := claims["user_id"].(string)
-	userType, _ := claims["user_type"].(string)
-	return userID, userType, nil
+type clientClaims struct {
+	Type          string `json:"token_type"`
+	SecretVersion int    `json:"secret_version"`
+	jwt.RegisteredClaims
 }
 
 func GenerateClientJWT(clientID, secret string, version int, duration time.Duration) (string, error) {
-	claims := jwt.MapClaims{
-		"client_id":      clientID,
-		"secret_version": version,
-		"exp":            time.Now().Add(duration).Unix(),
+	now := time.Now().UTC()
+	claims := clientClaims{
+		Type: "client_access", SecretVersion: version,
+		RegisteredClaims: jwt.RegisteredClaims{
+			Subject: clientID, Issuer: clientIssuer, Audience: jwt.ClaimStrings{clientAudience},
+			IssuedAt: jwt.NewNumericDate(now), ExpiresAt: jwt.NewNumericDate(now.Add(duration)),
+		},
 	}
-	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-	return token.SignedString([]byte(secret))
+	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString([]byte(secret))
 }
 
 func ValidateClientJWT(tokenStr, secret string) (string, int, error) {
-	token, err := jwt.Parse(tokenStr, func(token *jwt.Token) (interface{}, error) {
+	claims := &clientClaims{}
+	_, err := jwt.ParseWithClaims(tokenStr, claims, func(*jwt.Token) (interface{}, error) {
 		return []byte(secret), nil
-	}, jwt.WithValidMethods([]string{"HS256"}), jwt.WithExpirationRequired())
-	if err != nil || !token.Valid {
+	}, jwt.WithValidMethods([]string{"HS256"}), jwt.WithExpirationRequired(), jwt.WithIssuedAt(),
+		jwt.WithIssuer(clientIssuer), jwt.WithAudience(clientAudience))
+	if err != nil {
 		return "", 0, err
 	}
-	claims, ok := token.Claims.(jwt.MapClaims)
-	if !ok {
-		return "", 0, err
+	if claims.Type != "client_access" || claims.Subject == "" || claims.SecretVersion < 1 || claims.IssuedAt == nil {
+		return "", 0, errors.New("invalid client claims")
 	}
-	clientID, _ := claims["client_id"].(string)
-	version, _ := claims["secret_version"].(float64)
-	return clientID, int(version), nil
+	return claims.Subject, claims.SecretVersion, nil
 }
