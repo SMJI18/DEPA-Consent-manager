@@ -2,6 +2,7 @@ package config
 
 import (
 	"context"
+	"errors"
 	"net"
 	"net/url"
 	"os"
@@ -9,6 +10,21 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+func CheckRuntimeRole(ctx context.Context, pool *pgxpool.Pool) error {
+	var restricted bool
+	err := pool.QueryRow(ctx, `SELECT NOT (rolsuper OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls)
+		AND NOT has_schema_privilege(current_user,'public','CREATE')
+		AND NOT has_database_privilege(current_user,current_database(),'CREATE')
+		AND NOT has_table_privilege(current_user,'public.audit_logs','UPDATE,DELETE,TRUNCATE')
+		AND has_table_privilege(current_user,'public.audit_logs','INSERT')
+		AND has_table_privilege(current_user,'public.audit_logs','SELECT')
+		FROM pg_roles WHERE rolname=current_user`).Scan(&restricted)
+	if err != nil || !restricted {
+		return errors.New("production requires a restricted runtime database role and an initialized audit table")
+	}
+	return nil
+}
 
 func InitDB() *pgxpool.Pool {
 	dsn := os.Getenv("DATABASE_URL")
@@ -22,18 +38,20 @@ func InitDB() *pgxpool.Pool {
 	}
 	config, err := pgxpool.ParseConfig(dsn)
 	if err != nil {
-		panic("Failed to parse DB config: " + err.Error())
+		panic("Invalid database configuration")
 	}
 	config.MaxConns = 10
+	config.ConnConfig.RuntimeParams["timezone"] = "UTC"
+	config.ConnConfig.RuntimeParams["statement_timeout"] = "12000"
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	pool, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {
-		panic("Failed to connect to DB: " + err.Error())
+		panic("Could not connect to the configured database")
 	}
 	if err := pool.Ping(ctx); err != nil {
 		pool.Close()
-		panic("Failed to connect to DB: " + err.Error())
+		panic("Could not connect to the configured database")
 	}
 	return pool
 }

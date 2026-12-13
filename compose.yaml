@@ -1,0 +1,111 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: depa
+      POSTGRES_USER: depa
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set a local database password}
+    volumes:
+      - depa-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "depa", "-d", "depa"]
+      interval: 4s
+      timeout: 4s
+      retries: 15
+  migrate:
+    image: postgres:17-alpine
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGUSER: depa
+      PGDATABASE: depa
+      PGPASSWORD: ${DB_PASSWORD:?Set a local database password}
+      RUNTIME_DB_PASSWORD: ${RUNTIME_DB_PASSWORD:?Set a separate runtime database password}
+    volumes:
+      - ./database:/database:ro
+    command:
+      - sh
+      - -ec
+      - |
+        if [ "$$(psql -At -c "SELECT to_regclass('public.users') IS NULL")" = t ]; then
+          psql -v ON_ERROR_STOP=1 -f /database/schema.sql
+        else
+          psql -v ON_ERROR_STOP=1 -f /database/upgrade-consent-workflow.sql
+        fi
+        psql -v ON_ERROR_STOP=1 -f /database/migrations/002_production_hardening.sql
+        psql -v ON_ERROR_STOP=1 -f /database/migrations/003_account_security.sql
+        psql -v ON_ERROR_STOP=1 -v app_role=depa_app -f /database/provision-runtime.sql
+  api:
+    build:
+      context: ./Backend
+      target: api
+    environment:
+      APP_ENV: development
+      DEV_EMAIL_DIR: /var/depa/mail
+      BIND_HOST: 0.0.0.0
+      JWT_SECRET: ${JWT_SECRET:?Set a signing key of at least 32 characters}
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_USER: depa_app
+      DB_PASSWORD: ${RUNTIME_DB_PASSWORD:?Set a separate runtime database password}
+      DB_NAME: depa
+      CORS_ORIGINS: http://localhost:5173,http://127.0.0.1:5173
+      TRUSTED_PROXY_CIDRS: 172.29.110.10/32
+    volumes:
+      - dev-mail:/var/depa/mail
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    ports: ["127.0.0.1:8080:8080"]
+    networks: [default]
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health/ready"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+  frontend:
+    build: ./frontend
+    depends_on:
+      api:
+        condition: service_healthy
+    ports: ["127.0.0.1:5173:8080"]
+    networks:
+      default:
+        ipv4_address: 172.29.110.10
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/ && wget -q -O /dev/null http://127.0.0.1:8080/api/health/ready"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+  education-provider:
+    profiles: ["provider"]
+    build:
+      context: ./Backend
+      target: provider
+    environment:
+      DEPA_API_URL: http://api:8080
+      DEMO_BIND: 0.0.0.0:18081
+      DEMO_CLIENT_ID: ${DEMO_CLIENT_ID:-}
+      DEMO_CLIENT_SECRET: ${DEMO_CLIENT_SECRET:-}
+      DEMO_PROVIDER_KEY: ${DEMO_PROVIDER_KEY:-}
+      DEMO_PRINCIPAL_ID: ${DEMO_PRINCIPAL_ID:-}
+    depends_on:
+      api:
+        condition: service_healthy
+    ports: ["127.0.0.1:18081:18081"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:18081/health"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+volumes:
+  depa-db:
+  dev-mail:
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.29.110.0/24

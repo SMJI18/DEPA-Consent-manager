@@ -5,8 +5,6 @@ import (
 	"depa-consent-backend/models"
 	"fmt"
 	"log"
-	"net/smtp"
-	"os"
 	"strings"
 	"sync"
 	"text/template"
@@ -15,21 +13,10 @@ import (
 
 // NotificationService manages notification delivery
 type NotificationService struct {
-	emailConfig   EmailConfig
 	workers       int
 	notifications chan models.Notification
 	stopChan      chan bool
 	wg            sync.WaitGroup
-}
-
-// EmailConfig holds email service configuration
-type EmailConfig struct {
-	SMTPHost    string
-	SMTPPort    string
-	Username    string
-	Password    string
-	FromAddress string
-	FromName    string
 }
 
 var (
@@ -41,14 +28,6 @@ var (
 func GetNotificationService() *NotificationService {
 	notificationOnce.Do(func() {
 		notificationService = &NotificationService{
-			emailConfig: EmailConfig{
-				SMTPHost:    os.Getenv("SMTP_HOST"),
-				SMTPPort:    os.Getenv("SMTP_PORT"),
-				Username:    os.Getenv("SMTP_USERNAME"),
-				Password:    os.Getenv("SMTP_PASSWORD"),
-				FromAddress: os.Getenv("SMTP_FROM"),
-				FromName:    "DEPA Consent Manager",
-			},
 			workers:       3,
 			notifications: make(chan models.Notification, 1000),
 			stopChan:      make(chan bool),
@@ -75,8 +54,7 @@ func (ns *NotificationService) subscribeToEvents() {
 	eventBus := GetEventBus()
 	subscriber := eventBus.Subscribe("notification_service", EventFilter{
 		EventTypes: []EventType{
-			ConsentCreated, ConsentRevoked, RequestCreated,
-			RequestApproved, RequestRejected,
+			ConsentCreated, ConsentRevoked,
 		},
 	})
 
@@ -94,12 +72,6 @@ func (ns *NotificationService) handleEvent(event Event) {
 		ns.createConsentNotification(event, "Consent Granted", "Your consent has been successfully granted.")
 	case ConsentRevoked:
 		ns.createConsentNotification(event, "Consent Revoked", "Your consent has been revoked.")
-	case RequestCreated:
-		ns.createRequestNotification(event, "New Consent Request", "You have received a new consent request.")
-	case RequestApproved:
-		ns.createRequestNotification(event, "Request Approved", "Your consent request has been approved.")
-	case RequestRejected:
-		ns.createRequestNotification(event, "Request Rejected", "Your consent request has been rejected.")
 	}
 }
 
@@ -146,14 +118,8 @@ func (ns *NotificationService) createConsentNotification(event Event, title, mes
 			Priority:      models.NotificationPriorityMedium,
 		}
 
-		// Set channel based on notification type
-		switch pref.NotificationType {
-		case models.NotificationTypeEmail:
-			// Get user email (you'd implement GetUserByID)
-			notification.Channel = "user@example.com" // Placeholder
-		case models.NotificationTypeSMS:
-			// Get user phone (you'd implement GetUserByID)
-			notification.Channel = "+1234567890" // Placeholder
+		if pref.NotificationType != models.NotificationTypeEmail && pref.NotificationType != models.NotificationTypeInApp {
+			continue
 		}
 
 		created, err := models.CreateNotification(notification)
@@ -169,12 +135,6 @@ func (ns *NotificationService) createConsentNotification(event Event, title, mes
 			log.Printf("Notification queue full, dropping notification %s", created.ID)
 		}
 	}
-}
-
-// createRequestNotification creates notifications for request events
-func (ns *NotificationService) createRequestNotification(event Event, title, message string) {
-	// Similar to createConsentNotification but for request events
-	ns.createConsentNotification(event, title, message)
 }
 
 // SendNotification sends a notification immediately
@@ -228,8 +188,8 @@ func (ns *NotificationService) deliverNotification(notification models.Notificat
 	}
 
 	if err != nil {
-		log.Printf("Failed to deliver notification %s: %v", notification.ID, err)
-		errorStr := err.Error()
+		log.Printf("Failed to deliver notification %s", notification.ID)
+		errorStr := "Notification could not be delivered"
 		models.UpdateNotificationStatus(notification.ID, models.NotificationStatusFailed, &errorStr)
 	} else {
 		log.Printf("Successfully delivered notification %s", notification.ID)
@@ -239,9 +199,12 @@ func (ns *NotificationService) deliverNotification(notification models.Notificat
 
 // sendEmail sends an email notification
 func (ns *NotificationService) sendEmail(notification models.Notification) error {
-	if ns.emailConfig.SMTPHost == "" || ns.emailConfig.SMTPPort == "" || ns.emailConfig.FromAddress == "" ||
-		ns.emailConfig.Username == "" || ns.emailConfig.Password == "" {
-		return fmt.Errorf("SMTP provider is not configured")
+	if notification.RecipientType != "user" {
+		return fmt.Errorf("mail requires a verified user recipient")
+	}
+	email, err := models.VerifiedRecipientEmail(notification.RecipientID)
+	if err != nil {
+		return err
 	}
 
 	// Render email template
@@ -256,19 +219,7 @@ func (ns *NotificationService) sendEmail(notification models.Notification) error
 		}
 	}
 
-	// Create email message
-	msg := fmt.Sprintf("From: %s <%s>\r\n", ns.emailConfig.FromName, ns.emailConfig.FromAddress)
-	msg += fmt.Sprintf("To: %s\r\n", notification.Channel)
-	msg += fmt.Sprintf("Subject: %s\r\n", subject)
-	msg += "Content-Type: text/html; charset=UTF-8\r\n"
-	msg += "\r\n"
-	msg += body
-
-	// Send email
-	auth := smtp.PlainAuth("", ns.emailConfig.Username, ns.emailConfig.Password, ns.emailConfig.SMTPHost)
-	addr := ns.emailConfig.SMTPHost + ":" + ns.emailConfig.SMTPPort
-
-	return smtp.SendMail(addr, auth, ns.emailConfig.FromAddress, []string{notification.Channel}, []byte(msg))
+	return deliverSMTP(email, subject, body)
 }
 
 // sendSMS sends an SMS notification

@@ -1,884 +1,1046 @@
-openapi: 3.0.3
-info:
-  title: DEPA Consent Manager API
-  description: |
-    A comprehensive API for managing data consent in compliance with DEPA (Data Empowerment and Protection Architecture) standards.
-    
-    This API provides:
-    - Consent lifecycle management
-    - Real-time event streaming
-    - Webhook notifications
-    - Healthcare and education sector integration
-    - Audit trails and compliance reporting
-    
-    ## Authentication
-    
-    The API uses JWT tokens for authentication. Include the token in the Authorization header:
-    ```
-    Authorization: Bearer <your-jwt-token>
-    ```
-    
-    ## Rate Limiting
-    
-    API requests are rate-limited per client. Default limits:
-    - 1000 requests per hour for authenticated clients
-    - 100 requests per hour for unauthenticated requests
-    
-    ## Webhooks
-    
-    The API supports webhooks for real-time notifications. Webhook payloads are signed with HMAC-SHA256.
-    
-  version: 1.0.0
-  contact:
-    name: DEPA Consent Manager Support
-    email: support@depa-consent.com
-  license:
-    name: MIT
-    url: https://opensource.org/licenses/MIT
-
-servers:
-  - url: http://localhost:8080
-    description: Development server
-  - url: https://api.depa-consent.com
-    description: Production server
-
-security:
-  - BearerAuth: []
-
+openapi: "3.0.3"
+info: {"title": "DEPA Consent Manager API", "version": "2.1.0", "description": "Public and authenticated operations. The platform administration and integration support endpoints require a system administrator. No regulatory certification is implied."}
+servers: [{"url": "/"}]
 paths:
-  # Health and Status
-  /:
+  "/":
     get:
-      summary: API Status
-      description: Returns the current status of the API
-      tags: [System]
+      summary: "Service Status"
+      operationId: "serviceStatus"
+      tags: ["workspace"]
       security: []
-      responses:
-        '200':
-          description: API is running
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  status:
-                    type: string
-                    example: ok
-                  message:
-                    type: string
-                    example: DEPA Consent Manager API running
-
-  /health:
+      x-authorized-role: "public"
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}
+  "/health":
     get:
-      summary: Health Check
-      description: Returns the health status of the API and its dependencies
-      tags: [System]
+      summary: "Health"
+      operationId: "get_health"
+      tags: ["workspace"]
       security: []
-      responses:
-        '200':
-          description: System is healthy
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  status:
-                    type: string
-                    example: healthy
-
-  # Authentication
-  /auth/login:
+      x-authorized-role: "public"
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}
+  "/auth/login":
     post:
-      summary: User Login
-      description: Authenticate a user and return a JWT token
-      tags: [Authentication]
+      summary: "Sign in and issue a revocable user session"
+      operationId: "post_auth_login"
+      tags: ["auth"]
       security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [email, password]
-              properties:
-                email:
-                  type: string
-                  format: email
-                  example: user@example.com
-                password:
-                  type: string
-                  format: password
-                  example: securepassword123
-      responses:
-        '200':
-          description: Login successful
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  token:
-                    type: string
-                    example: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
-                  user:
-                    $ref: '#/components/schemas/User'
-        '401':
-          description: Invalid credentials
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-
-  /auth/token:
+      x-authorized-role: "public"
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"email": {"type": "string", "format": "email"}, "password": {"type": "string", "format": "password"}}, "required": ["email", "password"]}, "example": {"email": "recipient@example.test", "password": "{{password}}"}}}}
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"type": "object", "properties": {"token": {"type": "string"}, "user": {"type": "object", "properties": {"id": {"type": "string", "format": "uuid"}, "email": {"type": "string"}, "user_type": {"type": "string", "enum": ["end_user", "institution_admin", "system_admin"]}}}}, "required": ["token", "user"]}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "503": {"description": "The required service is temporarily unavailable"}}
+  "/auth/token":
     post:
-      summary: Client Token
-      description: Get an access token using client credentials
-      tags: [Authentication]
+      summary: "Client Token"
+      operationId: "post_auth_token"
+      tags: ["auth"]
       security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [client_id, client_secret]
-              properties:
-                client_id:
-                  type: string
-                  example: client_123
-                client_secret:
-                  type: string
-                  example: secret_456
-      responses:
-        '200':
-          description: Token generated successfully
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  access_token:
-                    type: string
-                    example: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
-                  token_type:
-                    type: string
-                    example: Bearer
-                  expires_in:
-                    type: integer
-                    example: 3600
-
-  # Consent Management
-  /consents:
+      x-authorized-role: "public"
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"client_id": {"type": "string"}, "client_secret": {"type": "string", "format": "password"}}, "required": ["client_id", "client_secret"]}, "example": {"client_id": "{{client_id}}", "client_secret": "{{client_secret}}"}}}}
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"type": "object", "properties": {"access_token": {"type": "string"}, "token_type": {"type": "string", "enum": ["bearer"]}, "expires_in": {"type": "integer", "minimum": 0}}, "required": ["access_token", "token_type", "expires_in"]}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "503": {"description": "The required service is temporarily unavailable"}}
+  "/auth/logout":
     post:
-      summary: Create Consent
-      description: Create a new consent record
-      tags: [Consent]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ConsentRequest'
-      responses:
-        '201':
-          description: Consent created successfully
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Consent'
-        '400':
-          description: Invalid request
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-
-  /consents/{id}/revoke:
+      summary: "End the current user session"
+      operationId: "post_auth_logout"
+      tags: ["auth"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "authenticated"
+      responses: {"204": {"description": "Completed"}, "default": {"$ref": "#/components/responses/Error"}}
+  "/auth/email/request":
     post:
-      summary: Revoke Consent
-      description: Revoke an existing consent
-      tags: [Consent]
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-          description: Consent ID
-      responses:
-        '200':
-          description: Consent revoked successfully
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Consent'
-        '404':
-          description: Consent not found
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-
-  # Consent Verification
-  /verify:
+      summary: "Request Email Verification"
+      operationId: "post_auth_email_request"
+      tags: ["auth"]
+      security: []
+      x-authorized-role: "public"
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"email": {"type": "string", "format": "email"}}, "required": ["email"]}, "example": {"email": "recipient@example.test"}}}}
+      responses: {"202": {"description": "Accepted"}, "default": {"$ref": "#/components/responses/Error"}}
+  "/auth/email/verify":
     post:
-      summary: Verify consent
-      description: Checks a matching active grant for the authenticated client organization. Obtain a client token from /auth/token.
-      security:
-        - ClientBearer: []
-      tags: [Verification]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [user_id, asset_key, purpose, action]
-              properties:
-                client_id:
-                  type: string
-                  description: Optional client identifier. Must match the token when supplied.
-                user_id:
-                  type: string
-                  format: uuid
-                asset_key:
-                  type: string
-                  example: profile.name
-                purpose:
-                  type: string
-                  example: Enrollment check
-                action:
-                  type: string
-                  example: read
-      responses:
-        '200':
-          description: Authorization decision
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  success:
-                    type: boolean
-                  data:
-                    type: object
-                    properties:
-                      allowed:
-                        type: boolean
-                      consent_id:
-                        type: string
-                        format: uuid
-                        description: Returned only when a matching grant authorizes access.
-        '401':
-          description: Missing, expired, or rotated client token
-        '403':
-          description: Client scope or identity does not match
-        '503':
-          description: The authorization decision could not be made
-
-  # Consent Requests
-  /consent-requests:
+      summary: "Confirm account email with a one-time code"
+      operationId: "post_auth_email_verify"
+      tags: ["auth"]
+      security: []
+      x-authorized-role: "public"
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"email": {"type": "string", "format": "email"}, "password": {"type": "string", "format": "password"}, "code": {"type": "string", "minLength": 43, "maxLength": 43}}, "required": ["email", "password", "code"]}, "example": {"email": "recipient@example.test", "password": "{{password}}", "code": "{{verification_code}}"}}}}
+      responses: {"204": {"description": "Completed"}, "default": {"$ref": "#/components/responses/Error"}, "503": {"description": "The required service is temporarily unavailable"}}
+  "/users":
     post:
-      summary: Create Consent Request
-      description: An institution administrator submits a request for an active recipient and fields from their organization’s catalog.
-      tags: [Consent Requests]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ConsentRequestCreate'
-      responses:
-        '200':
-          description: Consent request created successfully
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ConsentRequestResponse'
-
-  /consent-requests/{id}:
+      summary: "Create User"
+      operationId: "post_users"
+      tags: ["workspace"]
+      security: []
+      x-authorized-role: "public"
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"email": {"type": "string", "format": "email"}, "full_name": {"type": "string"}, "password": {"type": "string", "format": "password", "minLength": 12, "maxLength": 72}}, "required": ["email", "full_name", "password"]}, "example": {"email": "recipient@example.test", "full_name": "Taylor Example", "password": "{{password}}"}}}}
+      responses: {"202": {"description": "Accepted"}, "default": {"$ref": "#/components/responses/Error"}}
+  "/users/{id}":
     get:
-      summary: Get Consent Request
-      description: Retrieve a specific consent request
-      tags: [Consent Requests]
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-      responses:
-        '200':
-          description: Consent request details
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ConsentRequestResponse'
-
-  /consent-requests/{id}/approve:
-    post:
-      summary: Approve Consent Request
-      description: Approve a pending consent request
-      tags: [Consent Requests]
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                approved_fields:
-                  type: array
-                  minItems: 1
-                  items:
-                    type: string
-                response_message:
-                  type: string
-                  example: Request approved for analytics purposes
-      responses:
-        '200':
-          description: Request approved successfully
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ConsentRequestResponse'
-
-  # Real-time Features
-  /realtime/ws:
+      summary: "Get User"
+      operationId: "get_users_id"
+      tags: ["workspace"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "user"
+      parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/users/me":
     get:
-      summary: WebSocket Connection
-      description: Establish a WebSocket connection for real-time updates
-      tags: [Real-time]
-      parameters:
-        - name: user_id
-          in: query
-          schema:
-            type: string
-            format: uuid
-          description: User ID for filtering events
-        - name: client_id
-          in: query
-          schema:
-            type: string
-          description: Client ID for filtering events
-      responses:
-        '101':
-          description: WebSocket connection established
-
-  /realtime/events:
+      summary: "Get Current User"
+      operationId: "get_users_me"
+      tags: ["workspace"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "user"
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}, "503": {"description": "The required service is temporarily unavailable"}}
+  "/users/me/grants":
     get:
-      summary: Get Recent Events
-      description: Retrieve recent events for a user or client
-      tags: [Real-time]
-      parameters:
-        - name: user_id
-          in: query
-          schema:
-            type: string
-            format: uuid
-        - name: client_id
-          in: query
-          schema:
-            type: string
-        - name: limit
-          in: query
-          schema:
-            type: integer
-            default: 50
-            maximum: 100
-      responses:
-        '200':
-          description: Recent events
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  events:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/Event'
-                  count:
-                    type: integer
-                  limit:
-                    type: integer
-
-  # Webhooks
-  /webhooks:
+      summary: "Get My Grants"
+      operationId: "get_users_me_grants"
+      tags: ["workspace"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "user"
+      parameters: [{"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 100}}, {"name": "offset", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 0, "maximum": 1000000}}]
+      description: "Pass limit or offset for a paged payload with items, more, offset, and limit. Omitted pagination retains the original array response."
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/users/me/grants/{id}/revoke":
     post:
-      summary: Create Webhook
-      description: Create a new webhook endpoint
-      tags: [Webhooks]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/WebhookCreate'
-      responses:
-        '201':
-          description: Webhook created successfully
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Webhook'
-
+      summary: "Revoke one owned grant"
+      operationId: "post_users_me_grants_id_revoke"
+      tags: ["workspace"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "end_user"
+      parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/users/me/grants/{id}/suspend":
+    post:
+      summary: "Suspend one owned grant"
+      operationId: "post_users_me_grants_id_suspend"
+      tags: ["workspace"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "end_user"
+      parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/users/me/grants/{id}/resume":
+    post:
+      summary: "Resume one owned grant"
+      operationId: "post_users_me_grants_id_resume"
+      tags: ["workspace"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "end_user"
+      parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/users/me/notifications":
     get:
-      summary: List Webhooks
-      description: Retrieve webhooks for an organization
-      tags: [Webhooks]
-      parameters:
-        - name: organization_id
-          in: query
-          required: true
-          schema:
-            type: string
-            format: uuid
-      responses:
-        '200':
-          description: List of webhooks
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  webhooks:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/Webhook'
-                  count:
-                    type: integer
-
-  # Healthcare Integration
-  /healthcare/providers:
+      summary: "List the current user’s persistent inbox"
+      operationId: "get_users_me_notifications"
+      tags: ["workspace"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "user"
+      parameters: [{"name": "offset", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 0}}, {"name": "filter", "in": "query", "required": false, "schema": {"type": "string", "enum": ["read", "unread"]}}]
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"type": "object", "properties": {"items": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string", "format": "uuid"}, "title": {"type": "string"}, "message": {"type": "string"}, "kind": {"type": "string"}, "target_id": {"type": "string"}, "read_at": {"type": "string", "format": "date-time", "nullable": true}, "created_at": {"type": "string", "format": "date-time"}}}}, "unread": {"type": "integer", "minimum": 0}}, "required": ["items", "unread"]}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/users/me/notifications/{id}/read":
     post:
-      summary: Create Healthcare Provider
-      description: Register a new healthcare provider
-      tags: [Healthcare]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/HealthcareProvider'
-      responses:
-        '201':
-          description: Healthcare provider created successfully
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HealthcareProvider'
-
-  /healthcare/consents:
-    post:
-      summary: Create Healthcare Consent
-      description: Create a healthcare-specific consent
-      tags: [Healthcare]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/HealthcareConsent'
-      responses:
-        '201':
-          description: Healthcare consent created successfully
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HealthcareConsent'
-
-  /healthcare/consents/fhir/{id}:
+      summary: "Set the current user’s notification read state"
+      operationId: "post_users_me_notifications_id_read"
+      tags: ["workspace"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "user"
+      parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"read": {"type": "boolean"}}, "required": ["read"]}, "example": {"read": true}}}}
+      responses: {"204": {"description": "Completed"}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/users/{id}/consents":
     get:
-      summary: Get FHIR Consent
-      description: Retrieve a healthcare consent in FHIR format
-      tags: [Healthcare]
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-      responses:
-        '200':
-          description: FHIR consent resource
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/FHIRConsent'
-
+      summary: "Get User Consents"
+      operationId: "get_users_id_consents"
+      tags: ["workspace"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "user"
+      parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/consents":
+    post:
+      summary: "Create Consent"
+      operationId: "post_consents"
+      tags: ["consent"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "end_user"
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"purposes": {"type": "array", "items": {"type": "string"}}, "vendors": {"type": "array", "items": {"type": "string"}}, "policy_version": {"type": "string"}}}, "example": {"purposes": ["analytics"], "vendors": ["provider"]}}}}
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/consents/{id}/revoke":
+    post:
+      summary: "Revoke Consent"
+      operationId: "post_consents_id_revoke"
+      tags: ["consent"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "end_user"
+      parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/consent-requests":
+    post:
+      summary: "Send a consent request or propose renewal"
+      operationId: "post_consent_requests"
+      tags: ["consentRequests"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "institution_admin"
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"recipient_email": {"type": "string", "format": "email"}, "user_id": {"type": "string", "format": "uuid"}, "asset_keys": {"type": "array", "items": {"type": "string"}}, "purposes": {"type": "array", "items": {"type": "string"}}, "actions": {"type": "array", "items": {"type": "string", "enum": ["read", "write", "share"]}}, "expires_at": {"type": "string", "format": "date-time"}, "validity_days": {"type": "integer", "minimum": 1, "maximum": 365}, "template_id": {"type": "string", "format": "uuid"}, "request_message": {"type": "string", "maxLength": 1000}, "renewal_of": {"type": "string", "format": "uuid"}}, "required": ["asset_keys", "purposes", "actions"]}, "example": {"recipient_email": "recipient@example.test", "asset_keys": ["student.programme", "student.grade"], "purposes": ["enrolment-verification"], "actions": ["read"], "validity_days": 30}}}}
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/consent-requests/{id}":
+    get:
+      summary: "Read a request as its recipient or requesting institution"
+      operationId: "get_consent_requests_id"
+      tags: ["consentRequests"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "user"
+      parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}, "503": {"description": "The required service is temporarily unavailable"}, "404": {"description": "Request does not exist or is not visible to this account"}}
+  "/consent-requests/{id}/receipt":
+    get:
+      summary: "Read the structured receipt as its recipient or requesting institution"
+      operationId: "get_consent_requests_id_receipt"
+      tags: ["consentRequests"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "user"
+      parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"type": "object", "properties": {"request_id": {"type": "string", "format": "uuid"}, "principal_id": {"type": "string", "format": "uuid"}, "organization": {"type": "string"}, "requested_at": {"type": "string", "format": "date-time"}, "approved_at": {"type": "string", "format": "date-time"}, "grants": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string", "format": "uuid"}, "scope": {"type": "string"}, "purpose": {"type": "string"}, "allowed_actions": {"type": "object", "additionalProperties": {"type": "boolean"}}, "status": {"type": "string"}, "valid_from": {"type": "string", "format": "date-time"}, "valid_to": {"type": "string", "format": "date-time", "nullable": true}}}}}, "required": ["request_id", "principal_id", "grants"]}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/consent-requests/{id}/revoke":
+    post:
+      summary: "Revoke all grants for an owned receipt"
+      operationId: "post_consent_requests_id_revoke"
+      tags: ["consentRequests"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "end_user"
+      parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/consent-requests/{id}/approve":
+    post:
+      summary: "Approve Consent Request"
+      operationId: "post_consent_requests_id_approve"
+      tags: ["consentRequests"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "end_user"
+      parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["approved_fields"], "properties": {"approved_fields": {"type": "array", "minItems": 1, "items": {"type": "string"}, "description": "Explicitly selected fields from the originating request. Use the rejection operation to decline all fields."}, "response_message": {"type": "string", "maxLength": 1000}}}, "example": {"approved_fields": ["student.programme"]}}}}
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/consent-requests/{id}/reject":
+    post:
+      summary: "Reject Consent Request"
+      operationId: "post_consent_requests_id_reject"
+      tags: ["consentRequests"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "end_user"
+      parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"response_message": {"type": "string", "maxLength": 1000}}}, "example": {"response_message": "Purpose is unclear"}}}}
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/consent-requests/user/{user_id}":
+    get:
+      summary: "List requests addressed to the signed-in user"
+      operationId: "get_consent_requests_user_user_id"
+      tags: ["consentRequests"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "user"
+      parameters: [{"name": "user_id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}, {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 100}}, {"name": "offset", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 0, "maximum": 1000000}}, {"name": "status", "in": "query", "required": false, "schema": {"type": "string", "enum": ["pending", "approved", "rejected", "expired"]}}, {"name": "search", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 150}}]
+      description: "Pass pagination or a filter for scoped results with requests, more, offset, limit, and counts across all accessible requests."
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/consent-requests/requester":
+    get:
+      summary: "List requests belonging to the signed-in institution"
+      operationId: "get_consent_requests_requester"
+      tags: ["consentRequests"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "institution_admin"
+      parameters: [{"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 100}}, {"name": "offset", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 0, "maximum": 1000000}}, {"name": "status", "in": "query", "required": false, "schema": {"type": "string", "enum": ["pending", "approved", "rejected", "expired"]}}, {"name": "search", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 150}}]
+      description: "Pass pagination or a filter for scoped results with requests, more, offset, limit, and counts across all accessible requests."
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/realtime/ws":
+    get:
+      summary: "Handle Web Socket"
+      operationId: "get_realtime_ws"
+      tags: ["realtime"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      responses: {"101": {"description": "WebSocket upgraded"}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/realtime/events":
+    get:
+      summary: "Get Recent Events"
+      operationId: "get_realtime_events"
+      tags: ["realtime"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      parameters: [{"name": "user_id", "in": "query", "required": false, "schema": {"type": "string", "format": "uuid"}}, {"name": "client_id", "in": "query", "required": false, "schema": {"type": "string"}}, {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 0}}, {"name": "event_types", "in": "query", "required": false, "schema": {"type": "string"}}]
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/realtime/notify":
+    post:
+      summary: "Send Realtime Notification"
+      operationId: "post_realtime_notify"
+      tags: ["realtime"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"user_id": {"type": "string", "format": "uuid"}, "title": {"type": "string"}, "message": {"type": "string"}, "type": {"type": "string"}}}}}}
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/realtime/stats":
+    get:
+      summary: "Get Web Socket Stats"
+      operationId: "get_realtime_stats"
+      tags: ["realtime"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/realtime/test":
+    post:
+      deprecated: true
+      summary: "Test Web Socket"
+      operationId: "post_realtime_test"
+      tags: ["realtime"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"user_id": {"type": "string", "format": "uuid"}, "event_type": {"type": "string"}}}}}}
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/webhooks":
+    post:
+      summary: "Create Webhook"
+      operationId: "post_webhooks"
+      tags: ["webhooks"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"organization_id": {"type": "string", "format": "uuid"}, "url": {"type": "string", "format": "uri"}, "event_types": {"type": "array", "items": {"type": "string"}}, "secret": {"type": "string", "format": "password"}}, "required": ["organization_id", "url", "event_types"]}, "example": {"organization_id": "{{organization_id}}", "url": "https://hooks.example.com/consent", "event_types": ["request_approved"]}}}}
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+    get:
+      summary: "Get Webhooks"
+      operationId: "get_webhooks"
+      tags: ["webhooks"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      parameters: [{"name": "organization_id", "in": "query", "required": true, "schema": {"type": "string", "format": "uuid"}}]
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/webhooks/{id}":
+    delete:
+      summary: "Delete Webhook"
+      operationId: "delete_webhooks_id"
+      tags: ["webhooks"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/webhooks/{id}/deliveries":
+    get:
+      summary: "Get Webhook Deliveries"
+      operationId: "get_webhooks_id_deliveries"
+      tags: ["webhooks"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/webhooks/deliveries/{delivery_id}/retry":
+    post:
+      summary: "Retry Webhook Delivery"
+      operationId: "post_webhooks_deliveries_delivery_id_retry"
+      tags: ["webhooks"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      parameters: [{"name": "delivery_id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/webhooks/{id}/test":
+    post:
+      summary: "Test Webhook"
+      operationId: "post_webhooks_id_test"
+      tags: ["webhooks"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/healthcare/providers":
+    post:
+      summary: "Create Healthcare Provider"
+      operationId: "post_healthcare_providers"
+      tags: ["healthcare"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"organization_id": {"type": "string", "format": "uuid"}, "provider_type": {"type": "string"}, "npi": {"type": "string"}, "taxonomy_code": {"type": "string"}, "fhir_endpoint": {"type": "string", "format": "uri"}}}}}}
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/healthcare/consents":
+    get:
+      summary: "Get Healthcare Consents"
+      operationId: "get_healthcare_consents"
+      tags: ["healthcare"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      parameters: [{"name": "provider_id", "in": "query", "required": true, "schema": {"type": "string", "format": "uuid"}}]
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/healthcare/consents/fhir/{id}":
+    get:
+      summary: "Get FHIRConsent"
+      operationId: "get_healthcare_consents_fhir_id"
+      tags: ["healthcare"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/healthcare/compliance/hipaa":
+    post:
+      deprecated: true
+      summary: "Independent assessment is required"
+      operationId: "post_healthcare_compliance_hipaa"
+      tags: ["healthcare"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      responses: {"501": {"description": "Independent assessment required"}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/healthcare/data-categories":
+    get:
+      summary: "Get Healthcare Data Categories"
+      operationId: "get_healthcare_data_categories"
+      tags: ["healthcare"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/education/providers":
+    post:
+      summary: "Create Education Provider"
+      operationId: "post_education_providers"
+      tags: ["education"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"organization_id": {"type": "string", "format": "uuid"}, "institution_type": {"type": "string"}, "ipeds": {"type": "string"}, "nces": {"type": "string"}, "lti_endpoint": {"type": "string", "format": "uri"}, "xapi_endpoint": {"type": "string", "format": "uri"}}}}}}
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/education/consents":
+    get:
+      summary: "Get Education Consents"
+      operationId: "get_education_consents"
+      tags: ["education"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      parameters: [{"name": "institution_id", "in": "query", "required": true, "schema": {"type": "string", "format": "uuid"}}]
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/education/compliance/ferpa":
+    post:
+      deprecated: true
+      summary: "Independent assessment is required"
+      operationId: "post_education_compliance_ferpa"
+      tags: ["education"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      responses: {"501": {"description": "Independent assessment required"}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/education/data-categories":
+    get:
+      summary: "Get Education Data Categories"
+      operationId: "get_education_data_categories"
+      tags: ["education"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/api/docs/":
+    get:
+      summary: "Get APIDocumentation"
+      operationId: "get_api_docs"
+      tags: ["docs"]
+      security: []
+      x-authorized-role: "public"
+      responses: {"200": {"description": "Successful response", "content": {"text/html": {"schema": {"type": "string"}}}}, "default": {"$ref": "#/components/responses/Error"}}
+  "/api/docs/openapi.json":
+    get:
+      summary: "Get Open APISpec"
+      operationId: "get_api_docs_openapi_json"
+      tags: ["docs"]
+      security: []
+      x-authorized-role: "public"
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}
+  "/api/docs/postman-collection.json":
+    get:
+      summary: "Get Postman Collection"
+      operationId: "get_api_docs_postman_collection_json"
+      tags: ["docs"]
+      security: []
+      x-authorized-role: "public"
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}
+  "/api/docs/metrics":
+    get:
+      summary: "Get APIMetrics"
+      operationId: "get_api_docs_metrics"
+      tags: ["docs"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/notifications":
+    post:
+      summary: "Send Notification"
+      operationId: "post_notifications"
+      tags: ["notifications"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"type": {"type": "string"}, "recipient_id": {"type": "string", "format": "uuid"}, "recipient_type": {"type": "string"}, "title": {"type": "string"}, "message": {"type": "string"}, "channel": {"type": "string"}}}}}}
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/notifications/{recipient_id}":
+    get:
+      summary: "Get Notifications"
+      operationId: "get_notifications_recipient_id"
+      tags: ["notifications"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      parameters: [{"name": "recipient_id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}, {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 100}}]
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/notifications/{id}/read":
+    post:
+      summary: "Mark Notification As Read"
+      operationId: "post_notifications_id_read"
+      tags: ["notifications"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/notifications/bulk":
+    post:
+      summary: "Send Bulk Notification"
+      operationId: "post_notifications_bulk"
+      tags: ["notifications"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"notifications": {"type": "array", "items": {"type": "object", "additionalProperties": true}}}}}}}
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/notifications/template":
+    post:
+      summary: "Send Template Notification"
+      operationId: "post_notifications_template"
+      tags: ["notifications"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"template_id": {"type": "string", "format": "uuid"}, "recipient_id": {"type": "string", "format": "uuid"}, "data": {"type": "object", "additionalProperties": true}}}}}}
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/notifications/test":
+    post:
+      deprecated: true
+      summary: "Test Notification"
+      operationId: "post_notifications_test"
+      tags: ["notifications"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"type": {"type": "string"}, "recipient_id": {"type": "string", "format": "uuid"}, "channel": {"type": "string"}}}}}}
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/notifications/stats":
+    get:
+      summary: "Get Notification Stats"
+      operationId: "get_notifications_stats"
+      tags: ["notifications"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/notifications/templates":
+    post:
+      summary: "Create Notification Template"
+      operationId: "post_notifications_templates"
+      tags: ["notifications"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"name": {"type": "string"}, "type": {"type": "string"}, "subject": {"type": "string"}, "body": {"type": "string"}, "variables": {"type": "array", "items": {"type": "string"}}, "is_active": {"type": "boolean"}}}}}}
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+    get:
+      summary: "Get Notification Templates"
+      operationId: "get_notifications_templates"
+      tags: ["notifications"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/notifications/templates/{id}":
+    get:
+      summary: "Get Notification Template"
+      operationId: "get_notifications_templates_id"
+      tags: ["notifications"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/notifications/preferences/{user_id}":
+    get:
+      summary: "Get Notification Preferences"
+      operationId: "get_notifications_preferences_user_id"
+      tags: ["notifications"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      parameters: [{"name": "user_id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+    put:
+      summary: "Update Notification Preferences"
+      operationId: "put_notifications_preferences_user_id"
+      tags: ["notifications"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      parameters: [{"name": "user_id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"notification_type": {"type": "string"}, "event_types": {"type": "array", "items": {"type": "string"}}, "enabled": {"type": "boolean"}}}}}}
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/cmp/config":
+    get:
+      summary: "Get CMPConfig"
+      operationId: "get_cmp_config"
+      tags: ["workspace"]
+      security: []
+      x-authorized-role: "public"
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}}
+  "/verify":
+    post:
+      summary: "Check live authorization for one field, purpose, and operation"
+      operationId: "post_verify"
+      tags: ["workspace"]
+      security: [{"ClientBearer": []}]
+      x-authorized-role: "client:verify_consent"
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"client_id": {"type": "string"}, "user_id": {"type": "string", "format": "uuid"}, "asset_key": {"type": "string"}, "purpose": {"type": "string"}, "action": {"type": "string", "enum": ["read", "write", "share"]}, "grant_id": {"type": "string", "format": "uuid"}}, "required": ["user_id", "asset_key", "purpose", "action"]}, "example": {"user_id": "{{user_id}}", "asset_key": "student.programme", "purpose": "enrolment-verification", "action": "read"}}}}
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"type": "object", "properties": {"allowed": {"type": "boolean"}, "reason": {"type": "string", "enum": ["matching_active_grant", "no_matching_grant", "grant_expired"]}, "consent_id": {"type": "string", "format": "uuid"}}, "required": ["allowed", "reason"]}}, "required": ["success", "data"]}, "example": {"success": true, "data": {"allowed": false, "reason": "no_matching_grant"}}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}, "503": {"description": "No authorization decision could be persisted"}}
+  "/organization/templates":
+    get:
+      summary: "Get Templates"
+      operationId: "get_organization_templates"
+      tags: ["workspace"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "institution_admin"
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/organization/assets":
+    get:
+      summary: "Get Organization Assets"
+      operationId: "get_organization_assets"
+      tags: ["workspace"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "institution_admin"
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+    post:
+      summary: "Create Asset"
+      operationId: "post_organization_assets"
+      tags: ["workspace"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "institution_admin"
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"org_id": {"type": "string", "format": "uuid"}, "asset_key": {"type": "string", "minLength": 1, "maxLength": 150, "description": "Field key, at most 150 UTF-8 bytes"}, "description": {"type": "string", "maxLength": 240, "description": "At most 240 UTF-8 bytes"}, "sensitivity_level": {"type": "integer", "minimum": 1, "maximum": 3}}, "required": ["asset_key", "sensitivity_level"]}, "example": {"asset_key": "student.programme", "description": "Programme of study", "sensitivity_level": 2}}}}
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}, "409": {"description": "The field key is already registered for this institution"}}
+  "/activity":
+    get:
+      summary: "List filtered, identity-scoped activity or export the current page as CSV"
+      operationId: "get_activity"
+      tags: ["workspace"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "user"
+      parameters: [{"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 100}}, {"name": "offset", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 0}}, {"name": "action", "in": "query", "required": false, "schema": {"type": "string"}}, {"name": "actor", "in": "query", "required": false, "schema": {"type": "string"}}, {"name": "format", "in": "query", "required": false, "schema": {"type": "string", "enum": ["json", "csv"]}}, {"name": "before", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 128}}]
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"type": "object", "properties": {"logs": {"type": "array", "items": {"type": "object", "additionalProperties": true}}, "count": {"type": "integer", "minimum": 0}, "limit": {"type": "integer", "minimum": 0}, "offset": {"type": "integer", "minimum": 0}, "next_cursor": {"type": "string"}}}}, "required": ["success", "data"]}}, "text/csv": {"schema": {"type": "string"}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/organizations/signup":
+    post:
+      summary: "Organization Signup"
+      operationId: "post_organizations_signup"
+      tags: ["workspace"]
+      security: []
+      x-authorized-role: "public"
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"organization_name": {"type": "string"}, "contact_email": {"type": "string", "format": "email"}, "contact_phone": {"type": "string"}, "admin_name": {"type": "string"}, "admin_email": {"type": "string", "format": "email"}, "admin_phone": {"type": "string"}, "password": {"type": "string", "format": "password", "minLength": 12, "maxLength": 72}}, "required": ["organization_name", "contact_email", "admin_name", "admin_email", "password"]}, "example": {"organization_name": "Example College", "contact_email": "office@example.test", "admin_name": "Avery Example", "admin_email": "admin@example.test", "password": "{{password}}"}}}}
+      responses: {"202": {"description": "Accepted"}, "default": {"$ref": "#/components/responses/Error"}}
+  "/clients":
+    post:
+      summary: "Create Client"
+      operationId: "post_clients"
+      tags: ["client"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"organization_id": {"type": "string", "format": "uuid"}, "name": {"type": "string"}, "description": {"type": "string"}, "redirect_uri": {"type": "string"}}, "required": ["organization_id", "name"]}, "example": {"organization_id": "{{organization_id}}", "name": "Synthetic education provider"}}}}
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"type": "object", "properties": {"client": {"type": "object", "properties": {"id": {"type": "string", "format": "uuid"}, "client_id": {"type": "string"}, "organization_id": {"type": "string", "format": "uuid"}, "status": {"type": "string"}}}, "client_secret": {"type": "string"}}, "required": ["client", "client_secret"]}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+    get:
+      summary: "Get Clients"
+      operationId: "get_clients"
+      tags: ["client"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      parameters: [{"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 100}}, {"name": "offset", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 0, "maximum": 1000000}}, {"name": "status", "in": "query", "required": false, "schema": {"type": "string", "enum": ["active", "suspended", "revoked"]}}]
+      description: "Pass limit or offset for a paged payload with items, more, offset, and limit. Omitted pagination retains the original array response."
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/clients/{id}/rotate":
+    post:
+      summary: "Rotate Client Secret"
+      operationId: "post_clients_id_rotate"
+      tags: ["client"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}]
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"type": "object", "properties": {"client": {"type": "object", "properties": {"id": {"type": "string", "format": "uuid"}, "client_id": {"type": "string"}, "organization_id": {"type": "string", "format": "uuid"}, "status": {"type": "string"}}}, "client_secret": {"type": "string"}}, "required": ["client", "client_secret"]}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/clients/{id}/status":
+    post:
+      summary: "Set Client Status"
+      operationId: "post_clients_id_status"
+      tags: ["client"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string", "enum": ["active", "suspended", "revoked"]}}, "required": ["status"]}, "example": {"status": "suspended"}}}}
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/admin/templates":
+    post:
+      summary: "Create Template"
+      operationId: "post_admin_templates"
+      tags: ["admin"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"name": {"type": "string"}, "description": {"type": "string"}, "default_scope": {"type": "string"}, "attributes": {"type": "array", "items": {"type": "string"}}}}}}}
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+    get:
+      summary: "Get Templates"
+      operationId: "get_admin_templates"
+      tags: ["admin"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+    put:
+      summary: "Update Template Handler"
+      operationId: "put_admin_templates"
+      tags: ["admin"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"id": {"type": "string", "format": "uuid"}, "name": {"type": "string"}, "description": {"type": "string"}, "default_scope": {"type": "string"}, "attributes": {"type": "array", "items": {"type": "string"}}}}}}}
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/admin/templates/{id}":
+    delete:
+      summary: "Delete Template Handler"
+      operationId: "delete_admin_templates_id"
+      tags: ["admin"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/admin/purposes":
+    post:
+      summary: "Create Purpose"
+      operationId: "post_admin_purposes"
+      tags: ["admin"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"name": {"type": "string"}, "description": {"type": "string"}, "tcf_id": {"type": "integer", "minimum": 0}}}}}}
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+    get:
+      summary: "Get Purposes"
+      operationId: "get_admin_purposes"
+      tags: ["admin"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+    put:
+      summary: "Update Purpose Handler"
+      operationId: "put_admin_purposes"
+      tags: ["admin"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"id": {"type": "string", "format": "uuid"}, "name": {"type": "string"}, "description": {"type": "string"}, "tcf_id": {"type": "integer", "minimum": 0}}}}}}
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/admin/purposes/{id}":
+    delete:
+      summary: "Delete Purpose Handler"
+      operationId: "delete_admin_purposes_id"
+      tags: ["admin"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/admin/vendors":
+    post:
+      summary: "Create Vendor Handler"
+      operationId: "post_admin_vendors"
+      tags: ["admin"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"name": {"type": "string"}, "domains": {"type": "array", "items": {"type": "string"}}, "purposes": {"type": "array", "items": {"type": "string"}}}}}}}
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+    get:
+      summary: "Get Vendors"
+      operationId: "get_admin_vendors"
+      tags: ["admin"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+    put:
+      summary: "Update Vendor Handler"
+      operationId: "put_admin_vendors"
+      tags: ["admin"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"id": {"type": "string", "format": "uuid"}, "name": {"type": "string"}, "domains": {"type": "array", "items": {"type": "string"}}, "purposes": {"type": "array", "items": {"type": "string"}}}}}}}
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/admin/vendors/{id}":
+    delete:
+      summary: "Delete Vendor Handler"
+      operationId: "delete_admin_vendors_id"
+      tags: ["admin"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/admin/assets":
+    post:
+      summary: "Create Asset"
+      operationId: "post_admin_assets"
+      tags: ["admin"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"org_id": {"type": "string", "format": "uuid"}, "asset_key": {"type": "string", "minLength": 1, "maxLength": 150, "description": "Field key, at most 150 UTF-8 bytes"}, "description": {"type": "string", "maxLength": 240, "description": "At most 240 UTF-8 bytes"}, "sensitivity_level": {"type": "integer", "minimum": 1, "maximum": 3}}, "required": ["org_id", "asset_key", "sensitivity_level"]}, "example": {"asset_key": "student.programme", "description": "Programme of study", "sensitivity_level": 2, "org_id": "{{organization_id}}"}}}}
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}, "409": {"description": "The field key is already registered for this institution"}}
+    get:
+      summary: "Get Assets"
+      operationId: "get_admin_assets"
+      tags: ["admin"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/admin/organizations":
+    get:
+      summary: "List Organizations By Status"
+      operationId: "get_admin_organizations"
+      tags: ["admin"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      parameters: [{"name": "status", "in": "query", "required": false, "schema": {"type": "string", "enum": ["pending", "approved", "rejected"]}}, {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 100}}, {"name": "offset", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 0, "maximum": 1000000}}]
+      description: "Pass limit or offset for a paged payload with items, more, offset, and limit. Omitted pagination retains the original array response."
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/admin/organizations/{id}/approve":
+    post:
+      summary: "Approve Organization"
+      operationId: "post_admin_organizations_id_approve"
+      tags: ["admin"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"note": {"type": "string", "maxLength": 1000}}}, "example": {"note": "Approved for synthetic integration"}}}}
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/admin/organizations/{id}/reject":
+    post:
+      summary: "Reject Organization"
+      operationId: "post_admin_organizations_id_reject"
+      tags: ["admin"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"note": {"type": "string", "maxLength": 1000}}}, "example": {"note": "Application requires review"}}}}
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/admin/consent-requests/pending":
+    get:
+      summary: "Get Pending Consent Requests"
+      operationId: "get_admin_consent_requests_pending"
+      tags: ["admin"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/admin/consent-requests/expire":
+    post:
+      summary: "Expire Consent Requests"
+      operationId: "post_admin_consent_requests_expire"
+      tags: ["admin"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/admin/dashboard":
+    get:
+      summary: "Get Admin Dashboard"
+      operationId: "get_admin_dashboard"
+      tags: ["admin"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/admin/workflows":
+    post:
+      summary: "Create Workflow"
+      operationId: "post_admin_workflows"
+      tags: ["admin"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"type": {"type": "string"}, "title": {"type": "string"}, "description": {"type": "string"}, "assignee_id": {"type": "string", "format": "uuid"}, "due_date": {"type": "string", "format": "date-time"}}}}}}
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+    get:
+      summary: "Get Workflows"
+      operationId: "get_admin_workflows"
+      tags: ["admin"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      parameters: [{"name": "assignee_id", "in": "query", "required": false, "schema": {"type": "string", "format": "uuid"}}, {"name": "state", "in": "query", "required": false, "schema": {"type": "string"}}]
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/admin/workflows/{id}/state":
+    put:
+      summary: "Update Workflow State"
+      operationId: "put_admin_workflows_id_state"
+      tags: ["admin"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"state": {"type": "string"}, "reason": {"type": "string"}}}}}}
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/admin/bulk-operations":
+    post:
+      summary: "Create Bulk Operation"
+      operationId: "post_admin_bulk_operations"
+      tags: ["admin"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"type": {"type": "string", "enum": ["approve", "reject"]}, "entity_type": {"type": "string", "enum": ["organization"]}, "entity_ids": {"type": "array", "items": {"type": "string", "format": "uuid"}}, "parameters": {"type": "object", "properties": {"note": {"type": "string"}}}}, "required": ["type", "entity_type", "entity_ids"]}, "example": {"type": "approve", "entity_type": "organization", "entity_ids": ["11111111-1111-4111-8111-111111111111"]}}}}
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+    get:
+      summary: "Get Bulk Operations"
+      operationId: "get_admin_bulk_operations"
+      tags: ["admin"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/admin/workflows/escalate":
+    post:
+      summary: "Escalate Workflows"
+      operationId: "post_admin_workflows_escalate"
+      tags: ["admin"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/admin/compliance/report":
+    get:
+      deprecated: true
+      summary: "Independent assessment is required"
+      operationId: "get_admin_compliance_report"
+      tags: ["admin"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      responses: {"501": {"description": "Independent assessment required"}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/admin/system/health":
+    get:
+      summary: "Get System Health"
+      operationId: "get_admin_system_health"
+      tags: ["admin"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/admin/export":
+    get:
+      summary: "Export Data"
+      operationId: "get_admin_export"
+      tags: ["admin"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      parameters: [{"name": "type", "in": "query", "required": true, "schema": {"type": "string", "enum": ["audit_logs", "consents"]}}, {"name": "format", "in": "query", "required": false, "schema": {"type": "string", "enum": ["json", "csv"]}}]
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"description": "Payload for this operation"}}, "required": ["success", "data"]}}, "text/csv": {"schema": {"type": "string"}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/admin/audit":
+    get:
+      summary: "List filtered, identity-scoped activity or export the current page as CSV"
+      operationId: "get_admin_audit"
+      tags: ["admin"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      parameters: [{"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 100}}, {"name": "offset", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 0}}, {"name": "action", "in": "query", "required": false, "schema": {"type": "string"}}, {"name": "actor", "in": "query", "required": false, "schema": {"type": "string"}}, {"name": "format", "in": "query", "required": false, "schema": {"type": "string", "enum": ["json", "csv"]}}, {"name": "before", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 128}}]
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"type": "object", "properties": {"logs": {"type": "array", "items": {"type": "object", "additionalProperties": true}}, "count": {"type": "integer", "minimum": 0}, "limit": {"type": "integer", "minimum": 0}, "offset": {"type": "integer", "minimum": 0}, "next_cursor": {"type": "string"}}}}, "required": ["success", "data"]}}, "text/csv": {"schema": {"type": "string"}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/admin/audit/verify":
+    get:
+      summary: "Read record count and first integrity failure, or verified head"
+      operationId: "get_admin_audit_verify"
+      tags: ["admin"]
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"type": "object", "properties": {"chain_valid": {"type": "boolean"}, "verified_records": {"type": "integer", "minimum": 0}, "checked_at": {"type": "string", "format": "date-time"}, "invalid_record": {"type": "string", "format": "uuid"}, "issue": {"type": "string"}, "head_hash": {"type": "string"}}, "required": ["chain_valid", "verified_records", "checked_at"]}}, "required": ["success", "data"]}}}}, "default": {"$ref": "#/components/responses/Error"}, "401": {"description": "Missing, expired or invalid credentials"}, "403": {"description": "The actor cannot perform this operation"}}
+  "/health/live":
+    get:
+      summary: "Check service live"
+      operationId: "get_health_live"
+      security: []
+      x-authorized-role: "public"
+      responses: {"200": {"description": "Completed", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}}}}}}, "default": {"$ref": "#/components/responses/Error"}}
+  "/health/ready":
+    get:
+      summary: "Check service ready"
+      operationId: "get_health_ready"
+      security: []
+      x-authorized-role: "public"
+      responses: {"200": {"description": "Completed", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}}}}}}, "default": {"$ref": "#/components/responses/Error"}}
+  "/auth/password/request":
+    post:
+      summary: "Request a password reset code"
+      operationId: "post_auth_password_request"
+      security: []
+      x-authorized-role: "public"
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"email": {"type": "string", "format": "email"}}, "required": ["email"]}, "example": {"email": "recipient@example.test"}}}}
+      responses: {"202": {"description": "Completed"}, "default": {"$ref": "#/components/responses/Error"}}
+  "/auth/password/reset":
+    post:
+      summary: "Reset a password with a one-time code"
+      operationId: "post_auth_password_reset"
+      security: []
+      x-authorized-role: "public"
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"email": {"type": "string", "format": "email"}, "code": {"type": "string", "minLength": 43, "maxLength": 43}, "new_password": {"type": "string", "format": "password", "minLength": 12, "maxLength": 72}}, "required": ["email", "code", "new_password"]}, "example": {"email": "recipient@example.test", "code": "{{reset_code}}", "new_password": "{{new_password}}"}}}}
+      responses: {"204": {"description": "Completed"}, "default": {"$ref": "#/components/responses/Error"}}
+  "/users/me/security":
+    get:
+      summary: "List own sessions and recent security activity"
+      operationId: "get_users_me_security"
+      security: [{"UserBearer": []}]
+      x-authorized-role: "authenticated"
+      responses: {"200": {"description": "Completed", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"type": "object", "properties": {"sessions": {"type": "array", "items": {"type": "object"}}, "activity": {"type": "array", "items": {"type": "object"}}}}}}}}}, "default": {"$ref": "#/components/responses/Error"}}
+  "/users/me/security/password":
+    post:
+      summary: "Change own password and end all sessions"
+      operationId: "post_users_me_security_password"
+      security: [{"UserBearer": []}]
+      x-authorized-role: "authenticated"
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"current_password": {"type": "string", "format": "password"}, "new_password": {"type": "string", "format": "password", "minLength": 12, "maxLength": 72}}, "required": ["current_password", "new_password"]}, "example": {"current_password": "{{password}}", "new_password": "{{new_password}}"}}}}
+      responses: {"204": {"description": "Completed"}, "default": {"$ref": "#/components/responses/Error"}}
+  "/users/me/security/sessions/{id}/revoke":
+    post:
+      summary: "Revoke another session for the signed-in account"
+      operationId: "post_users_me_security_sessions_id_revoke"
+      security: [{"UserBearer": []}]
+      x-authorized-role: "authenticated"
+      parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
+      responses: {"204": {"description": "Completed"}, "default": {"$ref": "#/components/responses/Error"}}
+  "/users/me/security/sessions/revoke-all":
+    post:
+      summary: "End all sessions for the signed-in account"
+      operationId: "post_users_me_security_sessions_revoke_all"
+      security: [{"UserBearer": []}]
+      x-authorized-role: "authenticated"
+      responses: {"204": {"description": "Completed"}, "default": {"$ref": "#/components/responses/Error"}}
+  "/users/me/privacy":
+    get:
+      summary: "List own consent permissions and authorization decisions"
+      operationId: "get_users_me_privacy"
+      security: [{"UserBearer": []}]
+      x-authorized-role: "end_user"
+      parameters: [{"name": "grants_offset", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 0}}, {"name": "history_offset", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 0}}]
+      responses: {"200": {"description": "Completed", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"type": "object", "properties": {"grants": {"type": "array", "items": {"type": "object"}}, "history": {"type": "array", "items": {"type": "object"}}, "more_grants": {"type": "boolean"}, "more_history": {"type": "boolean"}}}}}}}}, "default": {"$ref": "#/components/responses/Error"}}
+  "/users/me/privacy/export":
+    get:
+      summary: "Export own consent records and authorization decisions"
+      operationId: "get_users_me_privacy_export"
+      security: [{"UserBearer": []}]
+      x-authorized-role: "end_user"
+      responses: {"200": {"description": "Completed", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"type": "object", "properties": {"requests": {"type": "array", "items": {"type": "object"}}, "grants": {"type": "array", "items": {"type": "object"}}, "receipts": {"type": "array", "items": {"type": "object"}}, "authorization_history": {"type": "array", "items": {"type": "object"}}}}}}}}}, "default": {"$ref": "#/components/responses/Error"}}
+  "/users/me/notifications/read-all":
+    post:
+      summary: "Mark all own notifications as read"
+      operationId: "post_users_me_notifications_read_all"
+      security: [{"UserBearer": []}]
+      x-authorized-role: "authenticated"
+      responses: {"204": {"description": "Completed"}, "default": {"$ref": "#/components/responses/Error"}}
+  "/consent-requests/{id}/timeline":
+    get:
+      summary: "List recorded lifecycle events for an owned request"
+      operationId: "get_consent_requests_id_timeline"
+      security: [{"UserBearer": []}]
+      x-authorized-role: "authenticated"
+      parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
+      responses: {"200": {"description": "Completed", "content": {"application/json": {"schema": {"type": "object", "properties": {"data": {"type": "array", "items": {"type": "object"}}}}}}}, "default": {"$ref": "#/components/responses/Error"}, "503": {"description": "The required service is temporarily unavailable"}}
+  "/admin/organizations/{id}/suspend":
+    post:
+      summary: "Suspend institution access"
+      operationId: "post_admin_organizations_id_suspend"
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
+      responses: {"200": {"description": "Completed", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"type": "object", "properties": {"id": {"type": "string", "format": "uuid"}, "status": {"type": "string"}}}}}}}}, "default": {"$ref": "#/components/responses/Error"}}
+  "/admin/organizations/{id}/resume":
+    post:
+      summary: "Resume institution access"
+      operationId: "post_admin_organizations_id_resume"
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
+      responses: {"200": {"description": "Completed", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"type": "object", "properties": {"id": {"type": "string", "format": "uuid"}, "status": {"type": "string"}}}}}}}}, "default": {"$ref": "#/components/responses/Error"}}
+  "/consent-requests/preview":
+    post:
+      summary: "Validate a consent draft and preview recipient-facing details"
+      operationId: "post_consent_requests_preview"
+      security: [{"UserBearer": []}]
+      x-authorized-role: "institution_admin"
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"recipient_email": {"type": "string", "format": "email"}, "asset_keys": {"type": "array", "items": {"type": "string"}}, "purposes": {"type": "array", "items": {"type": "string"}}, "actions": {"type": "array", "items": {"type": "string"}}, "user_id": {"type": "string", "format": "uuid"}, "expires_at": {"type": "string", "format": "date-time"}, "validity_days": {"type": "integer", "minimum": 1, "maximum": 365}, "renewal_of": {"type": "string", "format": "uuid"}, "request_message": {"type": "string", "maxLength": 1000}, "template_id": {"type": "string", "format": "uuid"}}, "required": ["asset_keys", "purposes", "actions"], "anyOf": [{"required": ["recipient_email"]}, {"required": ["user_id"]}]}, "example": {"recipient_email": "recipient@example.test", "asset_keys": ["student.programme"], "purposes": ["enrolment-verification"], "actions": ["read"], "validity_days": 14}}}}
+      responses: {"200": {"description": "Completed", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"type": "object", "properties": {"request": {"type": "object"}, "recipient": {"type": "string"}, "policy": {"type": "string"}}}}}}}}, "default": {"$ref": "#/components/responses/Error"}}
+  "/admin/overview":
+    get:
+      summary: "System administration and delivery summary"
+      operationId: "get_admin_overview"
+      security: [{"UserBearer": []}]
+      x-authorized-role: "system_admin"
+      responses: {"200": {"description": "Current institution, consent, and client totals, recent audit events and mail failures"}, "default": {"$ref": "#/components/responses/Error"}}
 components:
-  securitySchemes:
-    BearerAuth:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
-    ClientBearer:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
-
-  schemas:
-    Error:
-      type: object
-      properties:
-        error:
-          type: string
-          example: Invalid request
-        message:
-          type: string
-          example: Detailed error message
-        code:
-          type: integer
-          example: 400
-
-    User:
-      type: object
-      properties:
-        id:
-          type: string
-          format: uuid
-        email:
-          type: string
-          format: email
-        full_name:
-          type: string
-        user_type:
-          type: string
-          enum: [individual, organization, admin]
-        status:
-          type: string
-          enum: [pending, active, suspended]
-        created_at:
-          type: string
-          format: date-time
-
-    Consent:
-      type: object
-      properties:
-        id:
-          type: string
-          format: uuid
-        user_id:
-          type: string
-          format: uuid
-        region:
-          type: string
-          example: US
-        purposes:
-          type: array
-          items:
-            type: string
-          example: [analytics, marketing]
-        vendors:
-          type: array
-          items:
-            type: string
-          example: [vendor1, vendor2]
-        policy_version:
-          type: string
-          example: "1.0"
-        tc_string:
-          type: string
-          description: IAB TCF consent string
-        status:
-          type: string
-          enum: [granted, revoked]
-        created_at:
-          type: string
-          format: date-time
-        updated_at:
-          type: string
-          format: date-time
-        withdrawn_at:
-          type: string
-          format: date-time
-          nullable: true
-
-    ConsentRequest:
-      type: object
-      required: [user_id, purposes, vendors]
-      properties:
-        user_id:
-          type: string
-          format: uuid
-        purposes:
-          type: array
-          items:
-            type: string
-          example: [analytics, personalization]
-        vendors:
-          type: array
-          items:
-            type: string
-          example: [vendor1, vendor2]
-        region:
-          type: string
-          example: US
-
-    ConsentRequestCreate:
-      type: object
-      required: [requester_id, requester_type, user_id, asset_keys, purposes, actions]
-      properties:
-        requester_id:
-          type: string
-          format: uuid
-        requester_type:
-          type: string
-          enum: [client, organization]
-        user_id:
-          type: string
-          format: uuid
-        asset_keys:
-          type: array
-          items:
-            type: string
-          example: [user_profile, activity_data]
-        purposes:
-          type: array
-          items:
-            type: string
-          example: [analytics, personalization]
-        actions:
-          type: array
-          items:
-            type: string
-          example: [read, write]
-        request_message:
-          type: string
-          example: We would like to access your data for analytics
-
-    ConsentRequestResponse:
-      allOf:
-        - $ref: '#/components/schemas/ConsentRequestCreate'
-        - type: object
-          properties:
-            id:
-              type: string
-              format: uuid
-            status:
-              type: string
-              enum: [pending, approved, rejected, expired]
-            response_message:
-              type: string
-            expires_at:
-              type: string
-              format: date-time
-            created_at:
-              type: string
-              format: date-time
-            updated_at:
-              type: string
-              format: date-time
-
-    Event:
-      type: object
-      properties:
-        id:
-          type: string
-        type:
-          type: string
-          enum: [consent_created, consent_revoked, request_approved, request_rejected]
-        source:
-          type: string
-        user_id:
-          type: string
-          format: uuid
-          nullable: true
-        client_id:
-          type: string
-          nullable: true
-        data:
-          type: object
-        timestamp:
-          type: string
-          format: date-time
-
-    WebhookCreate:
-      type: object
-      required: [organization_id, url, event_types]
-      properties:
-        organization_id:
-          type: string
-          format: uuid
-        url:
-          type: string
-          format: uri
-          example: https://example.com/webhook
-        event_types:
-          type: array
-          items:
-            type: string
-          example: [consent_created, consent_revoked]
-        secret:
-          type: string
-          description: Secret for HMAC signature verification
-
-    Webhook:
-      allOf:
-        - $ref: '#/components/schemas/WebhookCreate'
-        - type: object
-          properties:
-            id:
-              type: string
-              format: uuid
-            status:
-              type: string
-              enum: [active, inactive, failed]
-            retry_count:
-              type: integer
-            last_triggered:
-              type: string
-              format: date-time
-              nullable: true
-            last_success:
-              type: string
-              format: date-time
-              nullable: true
-            last_error:
-              type: string
-              nullable: true
-            created_at:
-              type: string
-              format: date-time
-
-    HealthcareProvider:
-      type: object
-      required: [organization_id, provider_type]
-      properties:
-        id:
-          type: string
-          format: uuid
-        organization_id:
-          type: string
-          format: uuid
-        provider_type:
-          type: string
-          enum: [hospital, clinic, lab, pharmacy]
-        npi:
-          type: string
-          description: National Provider Identifier
-        taxonomy_code:
-          type: string
-        hipaa_compliant:
-          type: boolean
-        fhir_endpoint:
-          type: string
-          format: uri
-        hl7_capabilities:
-          type: array
-          items:
-            type: string
-        accreditation_id:
-          type: string
-        license_number:
-          type: string
-
-    HealthcareConsent:
-      type: object
-      required: [user_id, provider_id, consent_type]
-      properties:
-        id:
-          type: string
-          format: uuid
-        user_id:
-          type: string
-          format: uuid
-        provider_id:
-          type: string
-          format: uuid
-        patient_id:
-          type: string
-        consent_type:
-          type: string
-          enum: [treatment, research, sharing, marketing]
-        medical_purposes:
-          type: array
-          items:
-            type: string
-        data_categories:
-          type: array
-          items:
-            type: string
-          example: [demographics, clinical, genetic, imaging]
-        share_with_providers:
-          type: array
-          items:
-            type: string
-        hipaa_authorization:
-          type: boolean
-        research_consent:
-          type: boolean
-        marketing_consent:
-          type: boolean
-        emergency_access:
-          type: boolean
-        valid_from:
-          type: string
-          format: date-time
-        valid_to:
-          type: string
-          format: date-time
-          nullable: true
-        status:
-          type: string
-          enum: [active, revoked, expired]
-
-    FHIRConsent:
-      type: object
-      properties:
-        resourceType:
-          type: string
-          example: Consent
-        id:
-          type: string
-        status:
-          type: string
-          enum: [draft, proposed, active, rejected, inactive, entered-in-error]
-        category:
-          type: array
-          items:
-            type: object
-        patient:
-          type: object
-          properties:
-            reference:
-              type: string
-              example: Patient/123
-        dateTime:
-          type: string
-          format: date-time
-        provision:
-          type: object
-
-tags:
-  - name: System
-    description: System health and status endpoints
-  - name: Authentication
-    description: User and client authentication
-  - name: Consent
-    description: Consent lifecycle management
-  - name: Verification
-    description: Consent verification and validation
-  - name: Consent Requests
-    description: Consent request workflow
-  - name: Real-time
-    description: Real-time events and WebSocket connections
-  - name: Webhooks
-    description: Webhook management and delivery
-  - name: Healthcare
-    description: Healthcare-specific consent management
-  - name: Education
-    description: Education-specific consent management
-  - name: Audit
-    description: Audit logs and compliance reporting
+  securitySchemes: {"UserBearer": {"type": "http", "scheme": "bearer", "bearerFormat": "Opaque session"}, "ClientBearer": {"type": "http", "scheme": "bearer", "bearerFormat": "JWT"}}
+  responses: {"Error": {"description": "Operation rejected or unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "error": {"type": "string"}, "code": {"type": "string"}, "request_id": {"type": "string", "format": "uuid"}}, "required": ["success", "error"]}}}}}

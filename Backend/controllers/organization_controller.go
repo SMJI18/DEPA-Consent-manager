@@ -35,7 +35,7 @@ func OrganizationSignup(c *gin.Context) {
 		return
 	}
 
-	org, admin, err := models.CreateOrganizationSignup(models.OrganizationSignupInput{
+	_, admin, err := models.CreateOrganizationSignup(models.OrganizationSignupInput{
 		Name:              req.OrganizationName,
 		ContactEmail:      req.ContactEmail,
 		ContactPhone:      req.ContactPhone,
@@ -47,7 +47,7 @@ func OrganizationSignup(c *gin.Context) {
 
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-		utils.ErrorResponse(c, http.StatusConflict, "An account already uses that email")
+		c.JSON(http.StatusAccepted, gin.H{"success": true})
 		return
 	}
 	if err != nil {
@@ -55,22 +55,27 @@ func OrganizationSignup(c *gin.Context) {
 		return
 	}
 
-	utils.SuccessResponse(c, gin.H{
-		"message":      "Signup received. Our team will review and contact you shortly.",
-		"organization": org,
-		"admin": gin.H{
-			"id":        admin.ID,
-			"email":     admin.Email,
-			"status":    admin.Status,
-			"full_name": admin.FullName,
-		},
-	})
+	sendVerification(c, admin)
+	c.JSON(http.StatusAccepted, gin.H{"success": true})
 }
 
 func ListOrganizationsByStatus(c *gin.Context) {
 	status := c.DefaultQuery("status", "pending")
-	if status != "pending" && status != "approved" && status != "rejected" {
+	if status != "pending" && status != "approved" && status != "rejected" && status != "suspended" {
 		utils.ErrorResponse(c, http.StatusBadRequest, "Invalid organization status")
+		return
+	}
+	limit, offset, paged, valid := pageParams(c)
+	if !valid {
+		return
+	}
+	if paged {
+		page, err := models.OrganizationPage(c.Request.Context(), status, limit+1, offset)
+		if err != nil {
+			utils.ErrorResponse(c, http.StatusServiceUnavailable, "Could not list organizations")
+			return
+		}
+		writePage(c, page, limit, offset)
 		return
 	}
 	orgs, err := models.GetOrganizationsByStatus(status)
@@ -79,6 +84,25 @@ func ListOrganizationsByStatus(c *gin.Context) {
 		return
 	}
 	utils.SuccessResponse(c, orgs)
+}
+
+func OrganizationAvailability(suspended bool) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		id := c.Param("id")
+		if uuid.Validate(id) != nil {
+			utils.ErrorResponse(c, http.StatusNotFound, "Organization not found")
+			return
+		}
+		org, err := models.SetOrganizationAvailability(c.Request.Context(), id, suspended, actorFor(c))
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
+			utils.ErrorResponse(c, http.StatusConflict, "Institution state has already changed")
+		case err != nil:
+			utils.ErrorResponse(c, http.StatusServiceUnavailable, "Could not change institution availability")
+		default:
+			utils.SuccessResponse(c, org)
+		}
+	}
 }
 
 func ApproveOrganization(c *gin.Context) {
@@ -102,7 +126,7 @@ func updateOrganizationStatus(c *gin.Context, status string) {
 		utils.ErrorResponse(c, http.StatusBadRequest, "Invalid review note")
 		return
 	}
-	org, err := models.UpdateOrganizationStatus(id, status, body.Note)
+	org, err := models.ReviewOrganization(c.Request.Context(), id, status, body.Note, actorFor(c))
 	if errors.Is(err, pgx.ErrNoRows) {
 		utils.ErrorResponse(c, http.StatusConflict, "Organization is no longer pending")
 		return

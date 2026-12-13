@@ -1,0 +1,64 @@
+name: Quality checks
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: depa
+          POSTGRES_PASSWORD: ci-disposable-only
+          POSTGRES_DB: depa_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U depa -d depa_test"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      DATABASE_URL: postgres://depa:ci-disposable-only@127.0.0.1:5432/depa_test?sslmode=disable
+      TEST_DATABASE_URL: postgres://depa:ci-disposable-only@127.0.0.1:5432/depa_test?sslmode=disable
+      DEMO_DATABASE_URL: postgres://depa_app:ci-runtime-only@127.0.0.1:5432/depa_test?sslmode=disable
+      TEST_RUNTIME_DATABASE_URL: postgres://depa_app:ci-runtime-only@127.0.0.1:5432/depa_test?sslmode=disable
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.x'
+          cache-dependency-path: Backend/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Initialize and rerun migrations
+        run: |
+          make db-setup
+          make db-upgrade
+          RUNTIME_DB_PASSWORD=ci-runtime-only psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -v app_role=depa_app -f database/provision-runtime.sql
+          # The local smoke test initializes a synthetic administrator as the migration owner.
+          export DEMO_SETUP_DATABASE_URL="$DATABASE_URL"
+          echo "DEMO_SETUP_DATABASE_URL=$DEMO_SETUP_DATABASE_URL" >> "$GITHUB_ENV"
+      - name: Backend build, vet and race-tested integration suite
+        working-directory: Backend
+        run: |
+          : "${TEST_DATABASE_URL:?Set an isolated PostgreSQL URL for integration tests}"
+          : "${TEST_RUNTIME_DATABASE_URL:?Set the restricted PostgreSQL URL for permission tests}"
+          go build ./...
+          go vet ./...
+          go test -race -count=1 ./...
+      - name: Frontend lint, tests and build
+        run: |
+          npm ci --prefix frontend
+          npm run lint --prefix frontend
+          npm test --prefix frontend
+          npm run build --prefix frontend
+      - name: Browser and provider integration
+        run: |
+          cd frontend
+          npx playwright-core install --with-deps chromium
+          cd ..
+          sh scripts/smoke.sh

@@ -3,11 +3,12 @@ package middlewares
 import (
 	"depa-consent-backend/models"
 	"depa-consent-backend/utils"
+	"errors"
 	"net/http"
-	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5"
 )
 
 func bearerToken(c *gin.Context) string {
@@ -20,15 +21,19 @@ func bearerToken(c *gin.Context) string {
 
 func AuthMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		id, _, err := utils.ValidateJWT(bearerToken(c), os.Getenv("JWT_SECRET"))
-		if err != nil || id == "" {
+		token := bearerToken(c)
+		if token == "" {
 			utils.ErrorResponse(c, http.StatusUnauthorized, "Sign in to continue")
 			c.Abort()
 			return
 		}
-		user, err := models.GetUserByID(id)
-		if err != nil || user.Status != "active" {
-			utils.ErrorResponse(c, http.StatusUnauthorized, "Account is unavailable")
+		user, err := models.SessionUser(c.Request.Context(), token)
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				utils.ErrorResponse(c, http.StatusUnauthorized, "Sign in to continue")
+			} else {
+				utils.ErrorResponse(c, http.StatusServiceUnavailable, "Session verification is temporarily unavailable")
+			}
 			c.Abort()
 			return
 		}
@@ -36,6 +41,7 @@ func AuthMiddleware() gin.HandlerFunc {
 		c.Set("user_type", user.Role())
 		c.Set("organization_id", user.OrganizationID)
 		c.Set("user", user)
+		c.Set("session_token", token)
 		c.Next()
 	}
 }

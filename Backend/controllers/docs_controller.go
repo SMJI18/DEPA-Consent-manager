@@ -1,9 +1,15 @@
 package controllers
 
 import (
+	"bytes"
 	"depa-consent-backend/docs"
 	"depa-consent-backend/utils"
+	"encoding/json"
+	"html/template"
+	"maps"
 	"net/http"
+	"slices"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
@@ -22,385 +28,102 @@ func GetOpenAPISpec(c *gin.Context) {
 	c.JSON(http.StatusOK, spec)
 }
 
-// GetAPIDocumentation returns API documentation in HTML format
-func GetAPIDocumentation(c *gin.Context) {
-	html := `
+var apiReference = template.Must(template.New("API reference").Parse(`
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-    <title>DEPA Consent Manager API Documentation</title>
-    <link rel="stylesheet" type="text/css" href="https://unpkg.com/swagger-ui-dist@3.52.5/swagger-ui.css" />
-    <style>
-        html {
-            box-sizing: border-box;
-            overflow: -moz-scrollbars-vertical;
-            overflow-y: scroll;
-        }
-        *, *:before, *:after {
-            box-sizing: inherit;
-        }
-        body {
-            margin:0;
-            background: #fafafa;
-        }
-    </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DEPA Consent Manager API</title>
+<style>
+  body { color:#172520; background:#f5f7f5; margin:0; font:15px system-ui,sans-serif; }
+  main { max-width:72rem; margin:auto; padding:2rem clamp(1rem,4vw,3rem); }
+  a { color:#175f46; } ul { list-style:none; padding:0; }
+  li { border-top:1px solid #dce4de; padding:.65rem 0; overflow-wrap:anywhere; }
+  code { margin-right:.5rem; } small { color:#53635c; }
+</style>
 </head>
-<body>
-    <div id="swagger-ui"></div>
-    <script src="https://unpkg.com/swagger-ui-dist@3.52.5/swagger-ui-bundle.js"></script>
-    <script src="https://unpkg.com/swagger-ui-dist@3.52.5/swagger-ui-standalone-preset.js"></script>
-    <script>
-        window.onload = function() {
-            const ui = SwaggerUIBundle({
-                url: '/api/docs/openapi.json',
-                dom_id: '#swagger-ui',
-                deepLinking: true,
-                presets: [
-                    SwaggerUIBundle.presets.apis,
-                    SwaggerUIStandalonePreset
-                ],
-                plugins: [
-                    SwaggerUIBundle.plugins.DownloadUrl
-                ],
-                layout: "StandaloneLayout"
-            });
-        };
-    </script>
-</body>
-</html>`
+<body><main>
+<h1>DEPA Consent Manager API</h1>
+<p>Import the specification to inspect schemas and execute requests with your API client.</p>
+<p><a href="openapi.json">OpenAPI specification</a> · <a href="postman-collection.json">Postman collection</a></p>
+<h2>Operations</h2>
+<ul>{{range .}}<li><code>{{.Method}} {{.Path}}</code> {{.Summary}}
+<small>({{.Role}}{{if .Deprecated}}, deprecated{{end}})</small></li>{{end}}</ul>
+</main></body></html>`))
 
-	c.Header("Content-Type", "text/html")
-	c.String(http.StatusOK, html)
-}
-
-// GetSDKInfo returns information about available SDKs
-func GetSDKInfo(c *gin.Context) {
-	sdkInfo := map[string]interface{}{
-		"available_sdks": []map[string]interface{}{
-			{
-				"language":    "JavaScript/TypeScript",
-				"name":        "depa-consent-js",
-				"version":     "1.0.0",
-				"description": "JavaScript/TypeScript SDK for DEPA Consent Manager",
-				"npm_package": "@depa/consent-manager",
-				"github":      "https://github.com/depa/consent-manager-js",
-				"examples": map[string]string{
-					"install": "npm install @depa/consent-manager",
-					"usage": `
-import { DEPAConsentManager } from '@depa/consent-manager';
-
-const client = new DEPAConsentManager({
-  baseURL: 'https://api.depa-consent.com',
-  clientId: 'your-client-id',
-  clientSecret: 'your-client-secret'
-});
-
-// Create consent
-const consent = await client.consents.create({
-  user_id: 'user-123',
-  purposes: ['analytics', 'personalization'],
-  vendors: ['vendor1', 'vendor2']
-});
-
-// Verify consent
-const verification = await client.verify({
-  user_id: 'user-123',
-  asset_key: 'user_profile',
-  purpose: 'analytics',
-  action: 'read'
-});`,
-				},
-			},
-			{
-				"language":     "Python",
-				"name":         "depa-consent-python",
-				"version":      "1.0.0",
-				"description":  "Python SDK for DEPA Consent Manager",
-				"pypi_package": "depa-consent-manager",
-				"github":       "https://github.com/depa/consent-manager-python",
-				"examples": map[string]string{
-					"install": "pip install depa-consent-manager",
-					"usage": `
-from depa_consent import DEPAConsentManager
-
-client = DEPAConsentManager(
-    base_url='https://api.depa-consent.com',
-    client_id='your-client-id',
-    client_secret='your-client-secret'
-)
-
-# Create consent
-consent = client.consents.create(
-    user_id='user-123',
-    purposes=['analytics', 'personalization'],
-    vendors=['vendor1', 'vendor2']
-)
-
-# Verify consent
-verification = client.verify(
-    user_id='user-123',
-    asset_key='user_profile',
-    purpose='analytics',
-    action='read'
-)`,
-				},
-			},
-			{
-				"language":    "Go",
-				"name":        "depa-consent-go",
-				"version":     "1.0.0",
-				"description": "Go SDK for DEPA Consent Manager",
-				"go_module":   "github.com/depa/consent-manager-go",
-				"github":      "https://github.com/depa/consent-manager-go",
-				"examples": map[string]string{
-					"install": "go get github.com/depa/consent-manager-go",
-					"usage": `
-package main
-
-import (
-    "github.com/depa/consent-manager-go"
-)
-
-func main() {
-    client := depa.NewClient(&depa.Config{
-        BaseURL:      "https://api.depa-consent.com",
-        ClientID:     "your-client-id",
-        ClientSecret: "your-client-secret",
-    })
-
-    // Create consent
-    consent, err := client.Consents.Create(&depa.ConsentRequest{
-        UserID:   "user-123",
-        Purposes: []string{"analytics", "personalization"},
-        Vendors:  []string{"vendor1", "vendor2"},
-    })
-
-    // Verify consent
-    verification, err := client.Verify(&depa.VerifyRequest{
-        UserID:   "user-123",
-        AssetKey: "user_profile",
-        Purpose:  "analytics",
-        Action:   "read",
-    })
-}`,
-				},
-			},
-			{
-				"language":       "Java",
-				"name":           "depa-consent-java",
-				"version":        "1.0.0",
-				"description":    "Java SDK for DEPA Consent Manager",
-				"maven_artifact": "com.depa:consent-manager:1.0.0",
-				"github":         "https://github.com/depa/consent-manager-java",
-				"examples": map[string]string{
-					"install": `
-<dependency>
-    <groupId>com.depa</groupId>
-    <artifactId>consent-manager</artifactId>
-    <version>1.0.0</version>
-</dependency>`,
-					"usage": `
-import com.depa.consent.DEPAConsentManager;
-import com.depa.consent.models.*;
-
-DEPAConsentManager client = new DEPAConsentManager.Builder()
-    .baseUrl("https://api.depa-consent.com")
-    .clientId("your-client-id")
-    .clientSecret("your-client-secret")
-    .build();
-
-// Create consent
-ConsentRequest request = new ConsentRequest()
-    .setUserId("user-123")
-    .setPurposes(Arrays.asList("analytics", "personalization"))
-    .setVendors(Arrays.asList("vendor1", "vendor2"));
-
-Consent consent = client.consents().create(request);
-
-// Verify consent
-VerifyRequest verifyRequest = new VerifyRequest()
-    .setUserId("user-123")
-    .setAssetKey("user_profile")
-    .setPurpose("analytics")
-    .setAction("read");
-
-VerifyResponse verification = client.verify(verifyRequest);`,
-				},
-			},
-		},
-		"postman_collection": map[string]interface{}{
-			"name":         "DEPA Consent Manager API",
-			"description":  "Complete Postman collection for testing the API",
-			"download_url": "/api/docs/postman-collection.json",
-		},
-		"code_examples": map[string]interface{}{
-			"github_repository": "https://github.com/depa/consent-manager-examples",
-			"examples": []map[string]string{
-				{
-					"name":        "Basic Consent Flow",
-					"description": "Complete example of creating and verifying consent",
-					"language":    "JavaScript",
-					"file":        "examples/basic-consent-flow.js",
-				},
-				{
-					"name":        "Healthcare Integration",
-					"description": "HIPAA-compliant healthcare consent management",
-					"language":    "Python",
-					"file":        "examples/healthcare-consent.py",
-				},
-				{
-					"name":        "Education Integration",
-					"description": "FERPA-compliant education consent management",
-					"language":    "Java",
-					"file":        "examples/EducationConsent.java",
-				},
-				{
-					"name":        "Real-time Webhooks",
-					"description": "Setting up and handling webhook notifications",
-					"language":    "Go",
-					"file":        "examples/webhook-handler.go",
-				},
-			},
-		},
+func GetAPIDocumentation(c *gin.Context) {
+	var spec struct {
+		Paths map[string]map[string]struct {
+			Summary    string
+			Role       string `yaml:"x-authorized-role"`
+			Deprecated bool
+		}
 	}
-
-	utils.SuccessResponse(c, sdkInfo)
+	if err := yaml.Unmarshal(docs.OpenAPI, &spec); err != nil {
+		utils.ErrorResponse(c, http.StatusInternalServerError, "Could not read API reference")
+		return
+	}
+	type entry struct {
+		Method, Path, Summary, Role string
+		Deprecated                  bool
+	}
+	operations := make([]entry, 0, len(spec.Paths))
+	for _, route := range slices.Sorted(maps.Keys(spec.Paths)) {
+		for _, method := range slices.Sorted(maps.Keys(spec.Paths[route])) {
+			op := spec.Paths[route][method]
+			operations = append(operations, entry{strings.ToUpper(method), route, op.Summary, op.Role, op.Deprecated})
+		}
+	}
+	var html bytes.Buffer
+	if err := apiReference.Execute(&html, operations); err != nil {
+		utils.ErrorResponse(c, http.StatusInternalServerError, "Could not render API reference")
+		return
+	}
+	c.Header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
+	c.Data(http.StatusOK, "text/html; charset=utf-8", html.Bytes())
 }
 
-// GetPostmanCollection returns a Postman collection for the API
 func GetPostmanCollection(c *gin.Context) {
-	collection := map[string]interface{}{
-		"info": map[string]interface{}{
-			"name":        "DEPA Consent Manager API",
-			"description": "Complete API collection for DEPA Consent Manager",
-			"version":     "1.0.0",
-			"schema":      "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-		},
-		"auth": map[string]interface{}{
-			"type": "bearer",
-			"bearer": []map[string]interface{}{
-				{
-					"key":   "token",
-					"value": "{{access_token}}",
-					"type":  "string",
-				},
-			},
-		},
-		"variable": []map[string]interface{}{
-			{
-				"key":   "base_url",
-				"value": "http://localhost:8080",
-				"type":  "string",
-			},
-			{
-				"key":   "access_token",
-				"value": "",
-				"type":  "string",
-			},
-		},
-		"item": []map[string]interface{}{
-			{
-				"name": "Authentication",
-				"item": []map[string]interface{}{
-					{
-						"name": "Login",
-						"request": map[string]interface{}{
-							"method": "POST",
-							"header": []map[string]interface{}{
-								{
-									"key":   "Content-Type",
-									"value": "application/json",
-								},
-							},
-							"body": map[string]interface{}{
-								"mode": "raw",
-								"raw":  `{"email": "user@example.com", "password": "password123"}`,
-							},
-							"url": map[string]interface{}{
-								"raw":  "{{base_url}}/auth/login",
-								"host": []string{"{{base_url}}"},
-								"path": []string{"auth", "login"},
-							},
-						},
-					},
-					{
-						"name": "Client Token",
-						"request": map[string]interface{}{
-							"method": "POST",
-							"header": []map[string]interface{}{
-								{
-									"key":   "Content-Type",
-									"value": "application/json",
-								},
-							},
-							"body": map[string]interface{}{
-								"mode": "raw",
-								"raw":  `{"client_id": "client_123", "client_secret": "secret_456"}`,
-							},
-							"url": map[string]interface{}{
-								"raw":  "{{base_url}}/auth/token",
-								"host": []string{"{{base_url}}"},
-								"path": []string{"auth", "token"},
-							},
-						},
-					},
-				},
-			},
-			{
-				"name": "Consent Management",
-				"item": []map[string]interface{}{
-					{
-						"name": "Create Consent",
-						"request": map[string]interface{}{
-							"method": "POST",
-							"header": []map[string]interface{}{
-								{
-									"key":   "Content-Type",
-									"value": "application/json",
-								},
-							},
-							"body": map[string]interface{}{
-								"mode": "raw",
-								"raw":  `{"user_id": "user-123", "purposes": ["analytics"], "vendors": ["vendor1"]}`,
-							},
-							"url": map[string]interface{}{
-								"raw":  "{{base_url}}/consents",
-								"host": []string{"{{base_url}}"},
-								"path": []string{"consents"},
-							},
-						},
-					},
-					{
-						"name": "Verify Consent",
-						"request": map[string]interface{}{
-							"method": "POST",
-							"header": []map[string]interface{}{
-								{
-									"key":   "Content-Type",
-									"value": "application/json",
-								},
-							},
-							"body": map[string]interface{}{
-								"mode": "raw",
-								"raw":  `{"client_id": "client_123", "user_id": "user-123", "asset_key": "user_profile", "purpose": "analytics", "action": "read"}`,
-							},
-							"url": map[string]interface{}{
-								"raw":  "{{base_url}}/verify",
-								"host": []string{"{{base_url}}"},
-								"path": []string{"verify"},
-							},
-						},
-					},
-				},
-			},
-		},
+	var spec struct {
+		Paths map[string]map[string]struct {
+			Summary     string
+			Security    []map[string][]string
+			RequestBody struct {
+				Content map[string]struct{ Example interface{} }
+			} `yaml:"requestBody"`
+		}
 	}
-
-	c.Header("Content-Type", "application/json")
-	utils.SuccessResponse(c, collection)
+	if err := yaml.Unmarshal(docs.OpenAPI, &spec); err != nil {
+		utils.ErrorResponse(c, http.StatusInternalServerError, "Could not generate API collection")
+		return
+	}
+	items := []gin.H{}
+	for _, path := range slices.Sorted(maps.Keys(spec.Paths)) {
+		for _, method := range slices.Sorted(maps.Keys(spec.Paths[path])) {
+			op := spec.Paths[path][method]
+			request := gin.H{"method": strings.ToUpper(method), "url": "{{base_url}}" + strings.NewReplacer("{", "{{", "}", "}}").Replace(path)}
+			if len(op.Security) > 0 {
+				token := "{{user_token}}"
+				if _, ok := op.Security[0]["ClientBearer"]; ok {
+					token = "{{client_token}}"
+				}
+				request["auth"] = gin.H{"type": "bearer", "bearer": []gin.H{{"key": "token", "value": token, "type": "string"}}}
+			}
+			if example := op.RequestBody.Content["application/json"].Example; example != nil {
+				raw, _ := json.MarshalIndent(example, "", "  ")
+				request["header"] = []gin.H{{"key": "Content-Type", "value": "application/json"}}
+				request["body"] = gin.H{"mode": "raw", "raw": string(raw)}
+			}
+			items = append(items, gin.H{"name": op.Summary, "request": request})
+		}
+	}
+	variables := []gin.H{{"key": "base_url", "value": "http://127.0.0.1:8080"}}
+	for _, key := range []string{"password", "client_id", "client_secret", "user_token", "client_token", "verification_code", "reset_code", "new_password", "organization_id", "user_id", "id", "delivery_id", "recipient_id"} {
+		variables = append(variables, gin.H{"key": key, "value": ""})
+	}
+	c.JSON(http.StatusOK, gin.H{"info": gin.H{"name": "DEPA Consent Manager", "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},
+		"item": items, "variable": variables})
 }
 
-// GetAPIMetrics returns API usage metrics and statistics
-func GetAPIMetrics(c *gin.Context) {
-	GetAdminDashboard(c)
-}
+func GetAPIMetrics(c *gin.Context) { GetAdminDashboard(c) }

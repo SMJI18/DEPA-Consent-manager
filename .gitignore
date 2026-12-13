@@ -11,9 +11,19 @@
 
 # Local runtime artifacts.
 *.log
+*.dump
+*.pem
+*.key
+/frontend/.vite/
+/Backend/dev-mail/
 /Backend/logs/
 .DS_Store
 
 # Academic report and machine-specific editor setting.
 /Mini project/
 /.vscode/settings.json
+
+# Disposable development and browser-test output.
+/.local/
+/frontend/test-results/
+/frontend/playwright-report/

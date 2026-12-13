@@ -39,12 +39,12 @@ func GetConsentTemplates() ([]ConsentTemplate, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := db.Query(context.Background(), `SELECT id, name, description, default_scope, attributes, created_by, created_at FROM consent_templates ORDER BY name`)
+	rows, err := db.Query(context.Background(), `SELECT id, name, COALESCE(description,''), COALESCE(default_scope,''), COALESCE(attributes,'[]'::jsonb), COALESCE(created_by::text,''), created_at FROM consent_templates ORDER BY name`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []ConsentTemplate
+	out := []ConsentTemplate{}
 	for rows.Next() {
 		var t ConsentTemplate
 		var attrsData string
@@ -54,7 +54,7 @@ func GetConsentTemplates() ([]ConsentTemplate, error) {
 		json.Unmarshal([]byte(attrsData), &t.Attributes)
 		out = append(out, t)
 	}
-	return out, nil
+	return out, rows.Err()
 }
 
 func UpdateConsentTemplate(t ConsentTemplate) (*ConsentTemplate, error) {

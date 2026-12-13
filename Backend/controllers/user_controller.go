@@ -2,15 +2,12 @@ package controllers
 
 import (
 	"depa-consent-backend/models"
-	"depa-consent-backend/services"
 	"depa-consent-backend/utils"
 	"errors"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
@@ -30,7 +27,7 @@ func GetUser(c *gin.Context) {
 
 func CreateUser(c *gin.Context) {
 	var body struct {
-		Email    string `json:"email" binding:"required,email"`
+		Email    string `json:"email" binding:"required,email,max=254"`
 		Name     string `json:"full_name" binding:"required,max=120"`
 		Password string `json:"password" binding:"required,min=12"`
 	}
@@ -43,18 +40,19 @@ func CreateUser(c *gin.Context) {
 		utils.ErrorResponse(c, http.StatusInternalServerError, "Could not secure the password")
 		return
 	}
-	user, err := models.CreateUser(models.User{Email: body.Email, FullName: strings.TrimSpace(body.Name),
-		PasswordHash: hash, UserType: "end_user", Status: "active"})
+	user, err := models.CreateAuditedUser(c.Request.Context(), models.User{Email: body.Email, FullName: strings.TrimSpace(body.Name),
+		PasswordHash: hash, UserType: "end_user", Status: "active"}, models.AuditActor{Kind: "user", Role: "end_user", RequestID: c.GetString("request_id")})
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-		utils.ErrorResponse(c, http.StatusConflict, "An account already uses that email")
+		c.JSON(http.StatusAccepted, gin.H{"success": true})
 		return
 	}
 	if err != nil {
 		utils.ErrorResponse(c, http.StatusInternalServerError, "Could not create the account")
 		return
 	}
-	utils.SuccessResponse(c, user)
+	sendVerification(c, user)
+	c.JSON(http.StatusAccepted, gin.H{"success": true})
 }
 
 func GetUserConsents(c *gin.Context) {
@@ -71,30 +69,28 @@ func GetUserConsents(c *gin.Context) {
 }
 
 func GetMyGrants(c *gin.Context) {
+	limit, offset, paged, valid := pageParams(c)
+	if !valid {
+		return
+	}
+	if paged {
+		grants, err := models.ConsentArtifactsPage(c.Request.Context(), c.GetString("user_id"), limit+1, offset)
+		if err != nil {
+			utils.ErrorResponse(c, http.StatusServiceUnavailable, "Could not load access grants")
+			return
+		}
+		active, err := models.CountActiveGrants(c.Request.Context(), c.GetString("user_id"))
+		if err != nil {
+			utils.ErrorResponse(c, http.StatusServiceUnavailable, "Could not load grant totals")
+			return
+		}
+		utils.SuccessResponse(c, gin.H{"items": grants[:min(len(grants), limit)], "active": active, "more": len(grants) > limit, "offset": offset, "limit": limit})
+		return
+	}
 	grants, err := models.GetConsentArtifactsByUser(c.GetString("user_id"))
 	if err != nil {
 		utils.ErrorResponse(c, http.StatusInternalServerError, "Could not load access grants")
 		return
 	}
 	utils.SuccessResponse(c, grants)
-}
-
-func RevokeMyGrant(c *gin.Context) {
-	id := c.Param("id")
-	if _, err := uuid.Parse(id); err != nil {
-		utils.ErrorResponse(c, http.StatusNotFound, "Grant not found")
-		return
-	}
-	userID := c.GetString("user_id")
-	err := models.RevokeConsentArtifact(id, userID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		utils.ErrorResponse(c, http.StatusNotFound, "Grant not found")
-		return
-	}
-	if err != nil {
-		utils.ErrorResponse(c, http.StatusInternalServerError, "Could not revoke access")
-		return
-	}
-	services.PublishConsentRevoked(userID, id, map[string]interface{}{"artifact_id": id})
-	utils.SuccessResponse(c, gin.H{"status": "revoked"})
 }

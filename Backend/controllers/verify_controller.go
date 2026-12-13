@@ -2,7 +2,6 @@ package controllers
 
 import (
 	"depa-consent-backend/models"
-	"depa-consent-backend/services"
 	"depa-consent-backend/utils"
 	"net/http"
 
@@ -13,9 +12,10 @@ func Verify(c *gin.Context) {
 	var req struct {
 		ClientID string `json:"client_id"`
 		UserID   string `json:"user_id" binding:"required,uuid"`
-		AssetKey string `json:"asset_key" binding:"required"`
-		Purpose  string `json:"purpose" binding:"required"`
-		Action   string `json:"action" binding:"required"`
+		AssetKey string `json:"asset_key" binding:"required,max=150"`
+		Purpose  string `json:"purpose" binding:"required,max=150"`
+		Action   string `json:"action" binding:"required,oneof=read write share"`
+		GrantID  string `json:"grant_id" binding:"omitempty,uuid"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		utils.ErrorResponse(c, http.StatusBadRequest, "Invalid verification request")
@@ -27,7 +27,7 @@ func Verify(c *gin.Context) {
 		return
 	}
 	client := c.MustGet("client").(*models.Client)
-	result, err := services.VerifyConsent(client, req.UserID, req.AssetKey, req.Purpose, req.Action)
+	result, err := models.VerifyGrant(c.Request.Context(), client, req.UserID, req.AssetKey, req.Purpose, req.Action, req.GrantID, actorFor(c))
 	if err != nil {
 		utils.ErrorResponse(c, http.StatusServiceUnavailable, "Could not verify consent")
 		return

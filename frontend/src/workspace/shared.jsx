@@ -7,23 +7,31 @@ export function useResource(path, interval = 0) {
   const refresh = useCallback(() => setRevision((value) => value + 1), []);
 
   useEffect(() => {
-    let current = true;
+    const controller = new AbortController();
+    let inFlight = false;
     async function fetchData() {
+      if (inFlight) return;
+      inFlight = true;
       try {
-        const data = await load(path);
-        if (current) setState({ path, data, error: "" });
+        const data = await load(path, controller.signal);
+        if (!controller.signal.aborted) setState({ path, data, error: "" });
       } catch (error) {
-        if (current) setState({ path, data: null, error: errorMessage(error) });
+        if (!controller.signal.aborted) setState({ path, data: null, error: errorMessage(error) });
+      } finally {
+        inFlight = false;
       }
     }
 
     fetchData();
-    const timer = interval ? window.setInterval(() => {
+    const refreshVisible = () => {
       if (document.visibilityState === "visible") fetchData();
-    }, interval) : null;
+    };
+    const timer = interval ? window.setInterval(refreshVisible, interval) : null;
+    if (interval) document.addEventListener("visibilitychange", refreshVisible);
     return () => {
-      current = false;
+      controller.abort();
       if (timer) window.clearInterval(timer);
+      if (interval) document.removeEventListener("visibilitychange", refreshVisible);
     };
   }, [path, revision, interval]);
 
@@ -47,12 +55,26 @@ export function Feedback({ error, value, loading, empty, children }) {
 }
 
 export function Status({ value }) {
-  return <span className={`status status-${value}`}>{value}</span>;
+  return <span className={`status status-${value.replaceAll(" ", "-")}`}>{value}</span>;
 }
 
 export function DateLabel({ value }) {
   if (!value) return <>—</>;
   return <time dateTime={value}>{new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(value))}</time>;
+}
+
+export function DateTimeLabel({ value }) {
+  if (!value) return <>—</>;
+  return <time dateTime={value}>{new Intl.DateTimeFormat(undefined, { dateStyle:"medium", timeStyle:"short" }).format(new Date(value))}</time>;
+}
+
+export function PageControls({ offset, limit = 30, more, onChange }) {
+  if (!offset && !more) return null;
+  return <div className="actions pagination" aria-label="Pagination">
+    <button disabled={!offset} onClick={() => onChange(Math.max(0, offset - limit))}>Previous</button>
+    <span>Page {Math.floor(offset / limit) + 1}</span>
+    <button disabled={!more} onClick={() => onChange(offset + limit)}>Next</button>
+  </div>;
 }
 
 export function Table({ headers, children }) {
@@ -78,4 +100,27 @@ export function PageHeading({ title, description, action }) {
 
 export function FormError({ message }) {
   return message ? <p className="form-error" role="alert">{message}</p> : null;
+}
+
+export function PasswordField({ label = "Password", name = "password", current = false }) {
+  const [visible, setVisible] = useState(false);
+  return <div className="password-field">
+    <label>{label}<input name={name} type={visible ? "text" : "password"} required minLength={current ? undefined : 12}
+      maxLength={72} autoComplete={current ? "current-password" : "new-password"} /></label>
+    <button type="button" className="quiet" aria-label={`${visible ? "Hide" : "Show"} ${label.toLowerCase()}`} onClick={() => setVisible(!visible)}>{visible ? "Hide" : "Show"}</button>
+  </div>;
+}
+
+export function CopyValue({ value, label }) {
+  const [status,setStatus] = useState("");
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(value);
+      setStatus("Copied");
+    } catch {
+      setStatus("Select and copy the text");
+    }
+  }
+  return <span className="copy-value"><code>{value}</code><button type="button" className="quiet" onClick={copy} aria-label={`Copy ${label}`}>Copy</button>
+    {status && <small role="status">{status}</small>}</span>;
 }
