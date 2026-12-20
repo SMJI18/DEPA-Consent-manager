@@ -141,6 +141,6 @@ See the [recipient privacy dashboard](docs/screenshots/privacy-mobile.png), [mob
 - In-app notifications use polling. The database-backed worker schedules reminders for offline users. Production account email requires SMTP with STARTTLS. External webhook delivery requires configured destinations.
 - Historical consent timestamps retain their UTC interpretation. Existing users backfilled by the earlier verification migration can confirm ownership with their registered email. The [migration procedure](DEPLOYMENT.md#initialize-and-migrate) describes the rollout.
 - A hash chain without an independent recent checkpoint cannot prove that its latest records were retained. This project does not provision immutable external storage.
-- Deployment requires owner review. See the [release QA report](FINAL_QA_REPORT.md), [measured performance](BENCHMARKS.md), [security reporting](SECURITY.md), and [backend configuration](Backend/README.md). A license requires repository-owner approval.
+- Deployment requires owner review. See the [engineering changes](docs/IMPROVEMENT_REPORT.md), [release QA report](docs/FINAL_QA_REPORT.md), [measured performance](BENCHMARKS.md), [security reporting](SECURITY.md), and [backend configuration](Backend/README.md). A license requires repository-owner approval.
 
 `PROJECT_DOCUMENTATION.md` and `COMPLETE_WEBSITE_WORKFLOW.md` are historical prototype notes. Use this README and the API specification for current behavior.
