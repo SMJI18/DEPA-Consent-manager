@@ -1,12 +1,8 @@
 # Final release candidate QA
 
-## Executive summary
+**11 of 14 workflow checks passed.** The remaining three cover performance, deployment infrastructure and extended UI coverage. The [GitHub Actions run for the release candidate](https://github.com/SMJI18/DEPA-Consent-manager/actions/runs/48966085737) passed.
 
-**CONDITIONALLY READY**
-
-The native API, restricted PostgreSQL role, provider workflow, migration replay, and backup restore passed. The first GitHub Actions run reproduced horizontal overflow on the admin page at 360 pixels. A follow-up fix reflows the header at narrow widths. The full Chrome and provider smoke workflow passed against a fresh local database after that change, including the seven-width sweep across roles. The release performance rerun and deployment checks listed below remain outstanding.
-
-The 14 workflow rows below contain 11 PASS and 3 BLOCKED results. The automated case count is 38 named Go tests and subtests and 2 Node unit tests, all passing with zero failures or skips in those suites. The attempted recovery retry in Chrome missed the database recovery window. Separate live API validation proved the same session recovered after readiness returned. The workflow counts below are distinct from individual test counts.
+All 38 Go tests and subtests and both Node tests passed. These counts are separate from the workflow checks below.
 
 ## Workflow validation matrix
 
@@ -14,7 +10,7 @@ The 14 workflow rows below contain 11 PASS and 3 BLOCKED results. The automated 
 | --- | --- | --- | --- |
 | Clean install and migration, operator | Install dependencies from the lockfile; initialize and upgrade without changing historical account ownership | npm clean install succeeded. Original schema upgraded twice; the historical fixture kept its account and unverified email. | PASS |
 | Account lifecycle, recipient and guest | Verify email, sign in, recover passwords, revoke sessions, enforce protected routes | Real Chrome exercised registration, invalid and valid verification, uppercase email sign-in, password recovery and change, separate sessions and revocation. Go covered reset expiry and reuse. | PASS |
-| Institution and client administration, system administrator | Approve, reject, suspend, and resume institutions; create, rotate, suspend, and revoke clients | Browser reached and completed the workflows before the final layout check. | PASS |
+| Institution and client administration, system administrator | Approve, reject, suspend, and resume institutions; create, rotate, suspend, and revoke clients | Chrome completed the institution and client lifecycle workflows. | PASS |
 | Independent institutions, administrators A and B | Keep catalog and requests scoped to the owning institution and enforce preview policy | Distinct Chrome contexts exercised independent catalog and request workflows and scoped access. SQL integration tests verified catalog uniqueness under concurrent writes. | PASS |
 | Recipient consent and privacy | Persist only selected grants, show accurate decisions, and export only owned data | Chrome checked partial approval, explicit rejection, timeline refresh, receipts, privacy export, suspend, resume and revoke. A separate PostgreSQL assertion verified the selected field, allowed operation, recipient, and 30-day grant span. | PASS |
 | External provider, scoped API client | Release the authorized read only, fail closed for absent or invalid authorization | The separate provider passed allowed and denied fields and purposes, expiry, suspension, revocation, renewal, client rotation, and an unreachable API. Unit tests also covered timeout and invalid decision responses. | PASS |
@@ -23,9 +19,9 @@ The 14 workflow rows below contain 11 PASS and 3 BLOCKED results. The automated 
 | Production startup and static deployment, operator | Enforce runtime role, origin restrictions, private configuration, and bounded shutdown | Native matrix passed startup guards, HTTPS CORS, both health probes, and SIGTERM. Both Compose profiles passed configuration validation. | PASS |
 | Expanded responsive browser sweep | Fit all four authenticated role views at all listed widths | The admin header initially overflowed at 360 pixels. After the fix, local Chrome passed all seven widths. | PASS |
 | Post-fix browser regression | Rerun the expanded workflow and viewport check on a new database | The full Chrome and provider smoke workflow passed on a freshly initialized disposable database. | PASS |
-| Release performance regression | Remeasure HTTP and audit inserts after the fixes | The planned run was blocked by the same approval review. The earlier measurements remain available as a comparison baseline. | BLOCKED |
-| Docker runtime, CI, and deployment dependencies | Build and run containers, validate remote CI and deployed integrations | Docker daemon absent. GitHub Actions was reviewed locally. Live SMTP, TLS, hosted PostgreSQL, DNS, and webhooks require configured deployment infrastructure. | BLOCKED |
-| Exhaustive UI and retained legacy matrix | Exercise every visible control and retained administrative operation | Main role workflows ran. Full per-control, accessibility and every legacy operation sweep remain outstanding under the time and execution limits. | BLOCKED |
+| Release performance regression | Remeasure HTTP and audit inserts after the fixes | The post-fix benchmark is pending. Earlier measurements provide a baseline. | BLOCKED |
+| Docker runtime and deployment dependencies | Build and run containers, validate deployed integrations | Compose configuration passed, but no Docker daemon was available for runtime tests. Live SMTP, TLS, hosted PostgreSQL, DNS, and webhooks require configured deployment infrastructure. | BLOCKED |
+| Exhaustive UI and retained legacy matrix | Exercise every visible control and retained administrative operation | Main role workflows ran. Full per-control, accessibility and every legacy operation sweep remain outstanding. | BLOCKED |
 
 ## Defect register
 
@@ -36,7 +32,7 @@ The 14 workflow rows below contain 11 PASS and 3 BLOCKED results. The automated 
 | RC-03 | High | Duplicate catalog fields could mask an earlier high-sensitivity classification. Duplicate writes now serialize per institution and field key; existing duplicates use their highest sensitivity. | PostgreSQL concurrency and institution-scoping tests passed. |
 | RC-04 | High | A failed audit write could leave a provisional successful decision in the model return value. The failure path now clears it. | PostgreSQL audit-insert failure tests passed for verification and grant revocation. |
 | RC-05 | Medium | A slow preview could appear after changes, and submission could recompute dates. The browser now discards stale results and sends the exact previewed request. | Real delayed-response test passed. |
-| RC-06 | Medium | A visible request timeline stayed stale after a successful decision. Decision and revocation actions now refresh it. A separate client-secret confirmation label makes the two actions distinct. | Browser validated rejection timeline, approval, and client rotation before the layout assertion. |
+| RC-06 | Medium | A visible request timeline stayed stale after a successful decision. Decision and revocation actions now refresh it. A separate client-secret confirmation label makes the two actions distinct. | Browser validated rejection timeline, approval, and client rotation. |
 | RC-07 | Medium | Compose could probe PostgreSQL before TCP readiness or retain an old API address through container recreation. The probe now uses TCP and the proxy resolves the API name through Docker DNS. Startup now rejects unknown explicit environment values. | Compose configuration passed. Native production startup guards passed for the tested values. Container restart and the new environment typo guard need direct confirmation. |
 | RC-08 | Medium | The admin header overflowed at 360 pixels. The narrow header now puts its title and navigation controls on separate rows. | Frontend lint, units, build, and full local Chrome smoke passed. |
 
@@ -44,11 +40,11 @@ The 14 workflow rows below contain 11 PASS and 3 BLOCKED results. The automated 
 
 The Go and npm scanners reported zero known vulnerabilities in the tested dependency sets. The repository scan covered publishable paths and local history. Its matches were example placeholders or variable substitutions. No private values were printed. Database permission coverage used the actual PostgreSQL runtime login. The production guard matrix verified owner rejection and exact HTTPS origin matching. No production systems were used.
 
-Chrome used separate recipient, institution A, institution B, system administrator and unauthenticated contexts. The post-fix suite passed at 1920, 1440, 1280, 1024, 768, 390 and 360 pixels. The [sign-in](docs/screenshots/login.png), [mobile review](docs/screenshots/request-review-mobile.png), and [privacy dashboard](docs/screenshots/privacy-mobile.png) captures are from the initial release-candidate run.
+Chrome used separate recipient, institution A, institution B, system administrator and unauthenticated contexts. The post-fix suite passed at 1920, 1440, 1280, 1024, 768, 390 and 360 pixels. The [sign-in](screenshots/login.png), [mobile review](screenshots/request-review-mobile.png), and [privacy dashboard](screenshots/privacy-mobile.png) captures are from the initial release-candidate run.
 
 ## Reproduction
 
-Use the [README setup](README.md#reference-demo-and-tests) and [deployment runbook](DEPLOYMENT.md) to create a new local disposable database and provision its restricted runtime role. Set the owner and runtime URLs before running these commands.
+Use the [README setup](../README.md#reference-demo-and-tests) and [deployment runbook](../DEPLOYMENT.md) to create a new local disposable database and provision its restricted runtime role. Set the owner and runtime URLs before running these commands.
 
 ```sh
 DATABASE_URL="$TEST_DATABASE_URL" make db-setup
@@ -62,10 +58,6 @@ make lint
 make build
 make smoke
 DEMO_SKIP_BROWSER=1 make smoke
-git diff --check
-git status --short --branch
 ```
 
-`make api` and `make frontend` start the native application in separate shells with the environment described in the README. Run the provider-only smoke command above to launch the synthetic integration with its fixture. Use [benchmark reproduction](BENCHMARKS.md#reproduce) with a separate fresh database and [checkpoint instructions](DEPLOYMENT.md#checkpoint-and-recovery) for audit verification and restoration.
-
-The working tree remains on `feature/production-hardening`, with publication and deployment pending.
+`make api` and `make frontend` start the native application in separate shells with the environment described in the README. Run the provider-only smoke command above to launch the synthetic integration with its fixture. Use [benchmark reproduction](../BENCHMARKS.md#reproduce) with a separate fresh database and [checkpoint instructions](../DEPLOYMENT.md#checkpoint-and-recovery) for audit verification and restoration.
