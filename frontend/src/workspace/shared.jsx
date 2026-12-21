@@ -124,3 +124,17 @@ export function CopyValue({ value, label }) {
   return <span className="copy-value"><code>{value}</code><button type="button" className="quiet" onClick={copy} aria-label={`Copy ${label}`}>Copy</button>
     {status && <small role="status">{status}</small>}</span>;
 }
+
+export function ResendCode({ disabled, onClick, requestedAt = 0 }) {
+  const [now,setNow] = useState(Date.now);
+  const remaining = Math.min(60, Math.ceil((requestedAt + 60000 - now) / 1000));
+  const waiting = remaining > 0;
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [waiting]);
+  return <button type="button" className="quiet" disabled={disabled || waiting} onClick={onClick}>
+    {waiting ? `Request another code in ${remaining}s` : "Request another code"}
+  </button>;
+}

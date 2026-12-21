@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Navigate, NavLink, Outlet, Route, Routes, useLocation } from "react-router-dom";
-import Access, { Brand, VerifyEmail } from "./workspace/Access";
+import { Brand } from "./workspace/AccessLayout";
+import Access, { VerifyEmail } from "./workspace/Access";
 import { Activity, Admin, Chart, Exit, LockKeyhole, Overview, Requests } from "./workspace/icons";
 import { PageHeading } from "./workspace/shared";
 import AccountSecurity, { RecoverPassword } from "./workspace/AccountSecurity";
@@ -14,6 +15,7 @@ import { InboxWorkspace, RequestWorkspace, ReceiptWorkspace } from "./workspace/
 import { errorMessage } from "./workspace/session";
 import { FormError, useResource } from "./workspace/shared";
 import "./workspace/styles.css";
+import "./workspace/access.css";
 
 const navigation = [
   ["/dashboard", "Overview", Overview],

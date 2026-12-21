@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Brand } from "./Access";
+import AccessLayout from "./AccessLayout";
 import { errorMessage, submit, useSession } from "./session";
-import { DateTimeLabel, Feedback, FormError, PageHeading, PasswordField, Section, Table, useResource } from "./shared";
+import { DateTimeLabel, Feedback, FormError, PageHeading, PasswordField, ResendCode, Section, Table, useResource } from "./shared";
 
 export function RecoverPassword() {
+  const [requestedAt, setRequestedAt] = useState(0);
   const [stage, setStage] = useState("request");
   const [email, setEmail] = useState("");
   const [error, setError] = useState("");
@@ -16,6 +17,7 @@ export function RecoverPassword() {
     setError("");
     try {
       await submit(`/auth/password/${stage}`, data);
+      if (stage === "request") setRequestedAt(Date.now());
       setEmail(data.email);
       setStage(stage === "request" ? "reset" : "done");
     } catch (failure) {
@@ -24,28 +26,25 @@ export function RecoverPassword() {
       setBusy(false);
     }
   }
-  return <main className="access">
-    <div className="access-brand"><Brand /></div>
-    <div className="access-panel"><section className="access-form">
-      <h1>Reset your password</h1>
-      {stage === "done" ? <p role="status">Your password was updated. Sign in again on any device you use.</p> : <>
-        <p>{stage === "request" ? "Enter your account email to request a reset code." : "If an eligible account exists, a reset code will arrive by email. It expires after 20 minutes."}</p>
-        <form className="form" onSubmit={recover} key={stage}>
-          <label>Email<input name="email" type="email" autoComplete="username" defaultValue={email} required /></label>
-          {stage === "reset" && <>
-            <label>Reset code<input name="code" autoComplete="one-time-code" minLength={43} maxLength={43} required /></label>
-            <PasswordField label="New password" name="new_password" />
-          </>}
-          <FormError message={error} />
-          <button className="primary" disabled={busy}>{stage === "request" ? "Send reset code" : "Update password"}</button>
-        </form>
-      </>}
-      <div className="access-links">
-        <Link to="/login">Back to sign in</Link>
-        {stage === "reset" && <button className="quiet" type="button" onClick={() => setStage("request")} disabled={busy}>Request another code</button>}
-      </div>
-    </section></div>
-  </main>;
+  return <AccessLayout>
+    <h1>Reset your password</h1>
+    {stage === "done" ? <p role="status">Your password was updated. Sign in again on any device you use.</p> : <>
+      <p>{stage === "request" ? "Enter your account email to request a reset code." : "If an eligible account exists, a reset code will arrive by email. It expires after 20 minutes."}</p>
+      <form className="form" onSubmit={recover} key={stage}>
+        <label>Email<input name="email" type="email" autoComplete="username" defaultValue={email} required /></label>
+        {stage === "reset" && <>
+          <label>Reset code<input name="code" autoComplete="one-time-code" minLength={43} maxLength={43} required /></label>
+          <PasswordField label="New password" name="new_password" />
+        </>}
+        <FormError message={error} />
+        <button className="primary" disabled={busy}>{stage === "request" ? "Send reset code" : "Update password"}</button>
+      </form>
+    </>}
+    <div className="access-links">
+      <Link to="/login">Back to sign in</Link>
+      {stage === "reset" && <ResendCode disabled={busy} requestedAt={requestedAt} onClick={() => setStage("request")} />}
+    </div>
+  </AccessLayout>;
 }
 
 const eventLabels = {

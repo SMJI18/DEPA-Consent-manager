@@ -18,6 +18,7 @@
     "preview": "vite preview",
     "lint": "eslint src/App.jsx src/main.jsx src/workspace e2e --max-warnings 0",
     "test": "node --test src/workspace/*.test.mjs",
+    "test:access": "node e2e/access.mjs",
     "test:e2e": "node e2e/workspace.mjs"
   },
   "devDependencies": {
