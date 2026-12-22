@@ -59,19 +59,18 @@ export default function Access({ mode }) {
           </>
         )}
         {mode === "register" && <label>Full name<input name="full_name" autoComplete="name" required maxLength={120} /></label>}
-        <label>{mode === "signup" ? "Administrator email" : "Email"}<input name={mode === "signup" ? "admin_email" : "email"} type="email" autoComplete="username" required /></label>
-        <PasswordField current={mode === "login"} />
+        <label>{mode === "signup" ? "Administrator email" : "Email"}<input name={mode === "signup" ? "admin_email" : "email"} type="email" autoComplete="username" placeholder={mode === "login" ? "Email address" : undefined} required /></label>
+        <PasswordField current={mode === "login"} placeholder={mode === "login" ? "Password" : undefined} />
         {mode === "signup" && <label>Confirm password<input name="confirm_password" type="password" autoComplete="new-password" required /></label>}
         {mode !== "login" && <small>Use at least 12 characters.</small>}
         <FormError message={error} />
         <div className="form-actions">
           <button className="pill primary" disabled={pending}>{pending ? "Submitting…" : action} <Glyph name="arrow" /></button>
-          {mode === "login" && <Link className="pill secondary" to="/register">Create a personal account</Link>}
         </div>
       </form>
       <div className="access-links">
         {mode !== "login" && <Link to="/login">Back to sign in</Link>}
-        {mode === "login" && <><Link to="/recover">Forgot your password?</Link><Link to="/verify-email">Verify your email</Link></>}
+        {mode === "login" && <><Link to="/recover">Forgot your password?</Link><Link to="/verify-email">Verify your email</Link><Link to="/signup">Register an institution</Link></>}
       </div>
     </AccessLayout>
   );

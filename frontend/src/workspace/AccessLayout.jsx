@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { mountStreams } from "./streams.mjs";
+import { DepthScroll } from "./depth-scroll.mjs";
+import DepthScenes from "./DepthScenes";
 import ConsentGuide from "./ConsentGuide";
 
 const paths = {
@@ -15,7 +17,6 @@ const paths = {
   rejected: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM9 9l6 6m0-6-6 6",
   replay: "M20 10a8.2 8.2 0 1 0-.6 6M20 4v6h-6",
   arrow: "M5 12h14m-6-6 6 6-6 6",
-  outward: "M5 19 19 5H6m13 0v13",
   menu: "M3 6h18M3 12h18M3 18h18",
   close: "M5 5l14 14M19 5 5 19",
 };
@@ -27,39 +28,6 @@ export function Glyph({ name }) {
 export function Brand() {
   return <Link className="brand" to="/" aria-label="DEPA Consent Manager"><span className="brand-mark"><Glyph name="shield" /></span>
     <span>DEPA<b>.</b><small>Consent Manager</small></span></Link>;
-}
-
-let pattern;
-function guilloche() {
-  if (pattern) return pattern;
-  const curves = [];
-  for (let j = 0; j < 18; j++) {
-    for (let i = 0; i < 900; i++) {
-      const a = i * Math.PI / 450;
-      const r = 58 + 26 * Math.sin(12*a + .349*j) * Math.cos(5*a - .21*j) + 9 * Math.sin(31*a + j);
-      curves.push((i ? "L" : "M") + (r*Math.cos(a)).toFixed(2) + " " + (r*Math.sin(a)).toFixed(2));
-    }
-    curves.push("Z");
-  }
-  pattern = curves.join("");
-  return pattern;
-}
-
-function Artwork() {
-  return <>
-    <svg aria-hidden="true" className="pattern-defs" width="0" height="0">
-      <defs>
-        <path id="depa-lines" d={guilloche()} fill="none" stroke="currentColor" strokeWidth=".12" />
-        <filter id="depa-noise">
-          <feTurbulence type="fractalNoise" baseFrequency=".88" numOctaves="3" stitchTiles="stitch" />
-        </filter>
-      </defs>
-    </svg>
-    <svg aria-hidden="true" className="grain" width="100%" height="100%">
-      <rect width="100%" height="100%" filter="url(#depa-noise)" />
-    </svg>
-    <svg aria-hidden="true" className="rosette" viewBox="-96 -96 192 192"><use href="#depa-lines" /></svg>
-  </>;
 }
 
 const statuses = ["Approved", "Pending", "Rejected"];
@@ -96,17 +64,17 @@ function RequestFlow({ example, values, onPendingChange, onNext }) {
       <svg className="stream-fallback" aria-hidden="true" width="100%" height="100%" fill="none">
         {statuses.map(name => <path key={name} className={name.toLowerCase()} stroke="currentColor" />)}
       </svg>
-      <div className="glass lit source" data-channel="requests">
+      <div className="source" data-channel="requests">
         <span className="stack-icon"><Glyph name="layers" /></span>
         <strong>{initial[0]}</strong>
         <span>Sample requests</span>
       </div>
-      {statuses.map((name,i) => <div key={name} className={"glass lit outcome "+name.toLowerCase()} data-channel={name}>
+      {statuses.map((name,i) => <div key={name} className={"outcome "+name.toLowerCase()} data-channel={name}>
         <span className="outcome-title"><Glyph name={name.toLowerCase()} />{name}</span>
         <div><strong>{initial[i+1]}</strong><span>{values[i+1]*100/values[0]}%</span></div>
       </div>)}
     </div>
-    <div className="flow-tools glass">
+    <div className="flow-tools">
       <div className="flow-context">
         <Glyph name={example.icon} />
         <div><strong>{example.purpose}</strong><small>{example.institution}</small></div>
@@ -138,21 +106,14 @@ function AccessBar({ login }) {
       <button type="button" className="menu-toggle" ref={toggle} aria-expanded={open} aria-controls="access-nav"
         aria-label="About DEPA" onClick={() => setOpen(!open)}><Glyph name={open ? "close" : "menu"} /></button>
       <nav id="access-nav" aria-label="About DEPA" onClick={() => setOpen(false)}>
+        <a href="#layers">Permissions</a>
         <a href="#how">How it works</a>
         <a href="#receipt">Consent receipt</a>
         <a href="#activity">Activity</a>
       </nav>
-      <Link className="pill primary" to="/signup">Register an institution <Glyph name="outward" /></Link>
+      <Link className="pill primary" to="/register" aria-label="Create a personal account">Create account</Link>
     </>}
   </header>;
-}
-
-function highlight(event) {
-  const panel = event.target.closest(".lit, .magnetic");
-  if (!panel || event.pointerType === "touch") return;
-  const box = panel.getBoundingClientRect();
-  panel.style.setProperty("--x", (event.clientX - box.left) + "px");
-  panel.style.setProperty("--y", (event.clientY - box.top) + "px");
 }
 
 export default function AccessLayout({ children, login = false }) {
@@ -161,33 +122,20 @@ export default function AccessLayout({ children, login = false }) {
   const [includePending,setIncludePending] = useState(true);
   const example = examples[index];
   const values = useMemo(() => counts(example, includePending), [example, includePending]);
-  useEffect(() => {
-    if (!location.hash) window.scrollTo(0,0);
-    const observer = new IntersectionObserver(entries => {
-      entries.forEach(entry => {
-        if (!entry.isIntersecting) return;
-        entry.target.classList.add("in-view");
-        observer.unobserve(entry.target);
-      });
-    }, { threshold:.08 });
-    root.current.querySelectorAll(".reveal").forEach(node => observer.observe(node));
-    return () => observer.disconnect();
-  }, []);
-  return <main className={"access "+(login ? "landing" : "account-entry")} ref={root} onPointerMove={highlight}>
-    <Artwork />
+  useLayoutEffect(() => {
+    const anchor = document.getElementById(window.location.hash.slice(1));
+    if (anchor && root.current.contains(anchor)) anchor.scrollIntoView();
+    else window.scrollTo(0,0);
+    if (login) return DepthScroll.mount(root.current);
+  }, [login]);
+  return <main className={"access "+(login ? "landing" : "account-entry")} ref={root}>
     <AccessBar login={login} />
     {login ? <>
-      <div className="access-hero wrap" id="start">
-        <section className="intro">
-          <p className="eyebrow">Consent Manager</p>
-          <h1><span><span>Your data.</span></span> <span><span>Your choice.</span></span></h1>
-          <p className="lead">See who’s asking for your data, choose what to share and revoke access at any time.</p>
-          <div id="sign-in" className="entry">{children}</div>
-        </section>
+      <DepthScenes example={example} values={values}>{children}</DepthScenes>
+      <ConsentGuide example={example} values={values}>
         <RequestFlow example={example} values={values} onPendingChange={setIncludePending}
           onNext={() => setIndex(i => (i+1) % examples.length)} />
-      </div>
-      <ConsentGuide example={example} values={values} />
-    </> : <section className="entry glass lit">{children}</section>}
+      </ConsentGuide>
+    </> : <section className="entry">{children}</section>}
   </main>;
 }

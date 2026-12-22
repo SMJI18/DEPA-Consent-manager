@@ -102,10 +102,10 @@ export function FormError({ message }) {
   return message ? <p className="form-error" role="alert">{message}</p> : null;
 }
 
-export function PasswordField({ label = "Password", name = "password", current = false }) {
+export function PasswordField({ label = "Password", name = "password", current = false, placeholder }) {
   const [visible, setVisible] = useState(false);
   return <div className="password-field">
-    <label>{label}<input name={name} type={visible ? "text" : "password"} required minLength={current ? undefined : 12}
+    <label>{label}<input name={name} placeholder={placeholder} type={visible ? "text" : "password"} required minLength={current ? undefined : 12}
       maxLength={72} autoComplete={current ? "current-password" : "new-password"} /></label>
     <button type="button" className="quiet" aria-label={`${visible ? "Hide" : "Show"} ${label.toLowerCase()}`} onClick={() => setVisible(!visible)}>{visible ? "Hide" : "Show"}</button>
   </div>;
